@@ -29,11 +29,11 @@ export function DrillSummary({
   const correctCount = firstPass.filter((r) => r.correct).length;
   const totalCount = Math.max(firstPass.length, 1);
   const accuracy = Math.round((correctCount / totalCount) * 100);
-  const isTestOut = config.kind === 'testout';
+  const isTestOut = config.kind === 'testout' || config.kind === 'writing-test';
   const passed = isTestOut
     ? accuracy >= (config.passThreshold ?? 0.8) * 100
     : accuracy >= 70;
-  const bonusXp = passed && config.rowKeys && config.rowKeys.length > 0 ? (isTestOut ? 50 : 20) : 0;
+  const bonusXp = passed && config.rowKeys && config.rowKeys.length > 0 ? (config.kind === 'testout' ? 50 : config.kind === 'writing-test' ? 35 : 20) : 0;
   const totalXp = records.reduce((sum, r) => sum + r.xpEarned, 0) + bonusXp;
   const totalSeconds = Math.max(1, Math.round(elapsedMs / 1000));
   const avgSec = (totalSeconds / Math.max(records.length, 1)).toFixed(1);
@@ -104,9 +104,14 @@ export function DrillSummary({
             </div>
           </div>
 
-          {isTestOut && passed && (
+          {config.kind === 'testout' && passed && (
             <p className="mt-5 rounded-xl bg-[#E8F5ED] px-4 py-3 text-xs font-medium text-[#0B6335]">
               Semua baris yang diuji telah ditandai dikuasai di tabel kana kamu.
+            </p>
+          )}
+          {config.kind === 'writing-test' && passed && (
+            <p className="mt-5 rounded-xl bg-[#E8F5ED] px-4 py-3 text-xs font-medium text-[#0B6335]">
+              Bagus sekali! Tulisan tanganmu sudah makin rapi dan tepat.
             </p>
           )}
 

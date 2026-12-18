@@ -22,6 +22,7 @@ import {
   playWrongSound,
   speakJapanese,
 } from '../utils/audio';
+import { KanaTracingPad, TraceResult } from './KanaTracingPad';
 
 interface DrillSessionProps {
   config: ActiveDrillConfig;
@@ -71,6 +72,7 @@ export function DrillSession({
   const [praise, setPraise] = useState<{ jp: string; id: string }>(PRAISE_CORRECT[0]);
   const [burstKey, setBurstKey] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number>(config.timerLimit);
+  const [writingScore, setWritingScore] = useState<number | null>(null);
 
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
@@ -100,9 +102,14 @@ export function DrillSession({
     if (!currentQuestion) return;
     questionStartRef.current = Date.now();
     setShowHint(false);
+    setWritingScore(null);
     setTimeLeft(config.timerLimit);
 
-    if (currentQuestion.mode === 'listening' || currentQuestion.mode === 'reading') {
+    if (
+      currentQuestion.mode === 'listening' ||
+      currentQuestion.mode === 'reading' ||
+      currentQuestion.mode === 'writing'
+    ) {
       const timer = window.setTimeout(() => {
         playQuestionAudio(currentQuestion);
       }, 140);
@@ -174,9 +181,61 @@ export function DrillSession({
     [answered, currentQuestion, streak, soundEnabled, config.kind, onRecordAnswer]
   );
 
-  // Per-question countdown timer (when enabled)
+  const submitWritingResult = useCallback(
+    (result: TraceResult) => {
+      if (answered || !currentQuestion) return;
+      const correct = result.passed;
+      const elapsed = Date.now() - questionStartRef.current;
+
+      const nextStreak = correct ? streak + 1 : 0;
+      const xpEarned = correct ? (nextStreak >= 3 ? 15 : 10) : 0;
+
+      setWritingScore(result.score);
+      setSelectedId(correct ? currentQuestion.target.id : '__WRITING_MISS__');
+      setIsCorrect(correct);
+      setStreak(nextStreak);
+      setLastXpEarned(xpEarned);
+
+      if (correct) {
+        setDisplayXp((prev) => prev + xpEarned);
+        setBurstKey((prev) => prev + 1);
+        setPraise(PRAISE_CORRECT[Math.floor(Math.random() * PRAISE_CORRECT.length)]);
+        playCorrectSound(nextStreak, soundEnabled);
+      } else {
+        setPraise(PRAISE_WRONG[Math.floor(Math.random() * PRAISE_WRONG.length)]);
+        playWrongSound(soundEnabled);
+        window.setTimeout(() => {
+          speakJapanese(currentQuestion.target.char, {
+            rate: 0.82,
+            enabled: soundEnabled,
+          });
+        }, 260);
+      }
+
+      const record: DrillAnswerRecord = {
+        question: currentQuestion,
+        selectedId: correct ? currentQuestion.target.id : '__WRITING_MISS__',
+        correct,
+        xpEarned,
+        timeMs: elapsed,
+        writingScore: result.score,
+      };
+      setRecords((prev) => [...prev, record]);
+      onRecordAnswer(currentQuestion.target, correct, xpEarned, nextStreak);
+    },
+    [answered, currentQuestion, streak, soundEnabled, onRecordAnswer]
+  );
+
+  // Per-question countdown timer (when enabled, paused on writing mode)
   useEffect(() => {
-    if (!config.timerLimit || answered || !currentQuestion) return;
+    if (
+      !config.timerLimit ||
+      answered ||
+      !currentQuestion ||
+      currentQuestion.mode === 'writing'
+    ) {
+      return;
+    }
     const interval = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 0.1) {
@@ -232,13 +291,20 @@ export function DrillSession({
 
   const isListening = currentQuestion.mode === 'listening';
   const isReverse = currentQuestion.mode === 'reverse';
-  const modeLabel = isListening
+  const isWriting = currentQuestion.mode === 'writing';
+  const modeLabel = isWriting
+    ? 'MENULIS'
+    : isListening
     ? 'MENDENGAR'
     : isReverse
     ? 'TEBAK HURUF'
     : 'MEMBACA';
 
-  const promptChipText = isListening
+  const promptChipText = isWriting
+    ? currentQuestion.hideGuide
+      ? 'Tulis huruf dari ingatan'
+      : 'Ikuti garis hurufnya'
+    : isListening
     ? 'Dengar dan pilih hurufnya'
     : isReverse
     ? 'Pilih huruf untuk bacaan ini'
@@ -365,8 +431,8 @@ export function DrillSession({
             </span>
           </div>
 
-          {/* Optional timer bar */}
-          {config.timerLimit > 0 && !answered && (
+          {/* Optional timer bar (hidden on writing mode) */}
+          {config.timerLimit > 0 && !answered && !isWriting && (
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E8E3D9]">
               <div
                 className={`h-full rounded-full transition-all duration-100 ${
@@ -410,7 +476,29 @@ export function DrillSession({
           </span>
 
           {/* Central Stimulus */}
-          {isListening ? (
+          {isWriting ? (
+            <div className={`mt-4 flex w-full flex-col items-center ${answered ? 'pb-4' : ''}`}>
+              {currentQuestion.hideGuide && !answered && (
+                <p className="mb-3 text-lg font-extrabold text-[#1D231F]">
+                  {currentQuestion.target.romaji}
+                </p>
+              )}
+              <KanaTracingPad
+                char={currentQuestion.target.char}
+                romaji={currentQuestion.target.romaji}
+                initialShowGuide={!currentQuestion.hideGuide}
+                allowToggleGuide={config.kind !== 'writing-test' || !currentQuestion.hideGuide}
+                soundEnabled={soundEnabled}
+                disabled={answered}
+                resultStatus={
+                  answered ? (isCorrect ? 'correct' : 'wrong') : 'none'
+                }
+                resultScore={writingScore}
+                submitLabel="Selesai"
+                onSubmit={submitWritingResult}
+              />
+            </div>
+          ) : isListening ? (
             <div className="my-5 flex h-16 items-center justify-center gap-1.5 sm:my-7 sm:h-20">
               {[0, 1, 2, 3, 4].map((bar) => (
                 <span
@@ -442,15 +530,17 @@ export function DrillSession({
             </div>
           )}
 
-          {/* Replay audio button */}
-          <button
-            type="button"
-            onClick={() => playQuestionAudio(currentQuestion)}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] transition-all hover:bg-[#D7EEE0] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] sm:px-5 sm:py-2.5 sm:text-sm"
-          >
-            <RotateCcw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isSpeaking ? 'animate-spin' : ''}`} />
-            Putar audio
-          </button>
+          {/* Replay audio button (hidden in writing mode since canvas has audio button) */}
+          {!isWriting && (
+            <button
+              type="button"
+              onClick={() => playQuestionAudio(currentQuestion)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] transition-all hover:bg-[#D7EEE0] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] sm:px-5 sm:py-2.5 sm:text-sm"
+            >
+              <RotateCcw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isSpeaking ? 'animate-spin' : ''}`} />
+              Putar audio
+            </button>
+          )}
 
           {/* Optional mnemonic hint */}
           {showHint && !answered && (
@@ -460,7 +550,10 @@ export function DrillSession({
           )}
         </div>
 
-        {/* 2x2 Tactile Answer Grid */}
+        {/* 2x2 Tactile Answer Grid (hidden in writing mode) */}
+        {isWriting ? (
+          <div className={answered ? 'h-56 sm:h-48' : 'h-4'} aria-hidden="true" />
+        ) : (
         <div
           className={`mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 ${
             answered ? 'pb-56 sm:pb-48' : 'pb-safe'
@@ -551,6 +644,7 @@ export function DrillSession({
             );
           })}
         </div>
+        )}
       </main>
 
       {/* Satisfying Slide-Up Bottom Feedback Sheet (matching Screenshot 3!) */}
@@ -584,7 +678,13 @@ export function DrillSession({
                     {selectedId === '__TIMEOUT__' ? '時間切れ！' : praise.jp}
                   </p>
                   <p className="text-xs font-medium text-[#5D665F]">
-                    {selectedId === '__TIMEOUT__' ? 'Waktu habis.' : praise.id}
+                    {selectedId === '__TIMEOUT__'
+                      ? 'Waktu habis.'
+                      : selectedId === '__WRITING_MISS__' && writingScore !== null
+                      ? `Kemiripan ${writingScore}% — coba ikuti bentuk hurufnya.`
+                      : writingScore !== null
+                      ? `${praise.id} · Kemiripan ${writingScore}%`
+                      : praise.id}
                   </p>
                 </div>
               </div>

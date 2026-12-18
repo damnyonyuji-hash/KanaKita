@@ -114,14 +114,15 @@ export function createLessonDrill(
   const pool = [...rowChars, ...reviewCandidates];
   const questions: DrillQuestion[] = [];
 
-  // Build balanced sequence: mix reading & listening (plus occasional reverse matching)
+  // Build balanced sequence: mix reading, listening, reverse, and writing/tracing
   const modesPattern: DrillMode[] = [
     'reading',
     'listening',
+    'writing',
     'reading',
     'reverse',
     'listening',
-    'reading',
+    'writing',
   ];
 
   // Ensure every single character in today's lesson appears at least twice
@@ -186,7 +187,7 @@ export function createCustomRowDrill(
   const targetChars = uniqueRows.flatMap((rid) => getKanaByRow(script, rid));
   const shuffled = shuffle(targetChars);
   const questions: DrillQuestion[] = [];
-  const modes: DrillMode[] = ['reading', 'listening', 'reverse'];
+  const modes: DrillMode[] = ['reading', 'listening', 'writing', 'reverse'];
 
   for (let i = 0; i < questionCount; i++) {
     const item = shuffled[i % shuffled.length];
@@ -313,5 +314,64 @@ export function createRetryDrill(
     script: unique[0]?.script || 'hiragana',
     questions,
     timerLimit,
+  };
+}
+
+export function createWritingTestDrill(
+  scope: 'hiragana-basic' | 'katakana-basic' | 'dakuten-yoon' | 'mixed',
+  hideGuide: boolean
+): ActiveDrillConfig {
+  let pool: KanaItem[] = [];
+  let title = '';
+  let subtitle = '';
+  let script: KanaScript | 'mixed' = 'hiragana';
+  let rowKeys: string[] = [];
+
+  if (scope === 'hiragana-basic') {
+    pool = getKanaByGroup('hiragana', 'basic');
+    title = 'Tes Menulis Hiragana Dasar';
+    script = 'hiragana';
+    rowKeys = Array.from(new Set(pool.map((k) => `hiragana:${k.rowId}`)));
+  } else if (scope === 'katakana-basic') {
+    pool = getKanaByGroup('katakana', 'basic');
+    title = 'Tes Menulis Katakana Dasar';
+    script = 'katakana';
+    rowKeys = Array.from(new Set(pool.map((k) => `katakana:${k.rowId}`)));
+  } else if (scope === 'dakuten-yoon') {
+    pool = ALL_KANA.filter((k) => k.group === 'dakuten' || k.group === 'yoon');
+    title = 'Tes Menulis Dakuten & Yōon';
+    script = 'mixed';
+    rowKeys = Array.from(new Set(pool.map((k) => `${k.script}:${k.rowId}`)));
+  } else {
+    pool = [
+      ...getKanaByGroup('hiragana', 'basic'),
+      ...getKanaByGroup('katakana', 'basic'),
+    ];
+    title = 'Tes Menulis Campuran';
+    script = 'mixed';
+    rowKeys = Array.from(new Set(pool.map((k) => `${k.script}:${k.rowId}`)));
+  }
+
+  const picked = shuffle(pool).slice(0, 10);
+  subtitle = `${picked.length} huruf · ${hideGuide ? 'Tanpa panduan' : 'Dengan panduan'}`;
+
+  const questions: DrillQuestion[] = picked.map((item, idx) => ({
+    id: `writing-${item.id}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    target: item,
+    mode: 'writing',
+    options: [],
+    hideGuide,
+  }));
+
+  return {
+    id: `writing-test-${scope}-${Date.now()}`,
+    title,
+    subtitle,
+    kind: 'writing-test',
+    script,
+    rowKeys,
+    questions,
+    timerLimit: 0,
+    passThreshold: 0.7,
   };
 }

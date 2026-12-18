@@ -3,6 +3,7 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
   --font-jp: "Noto Sans JP", "Plus Jakarta Sans", sans-serif;
+  --font-klee: "Klee One", "Noto Sans JP", serif;
 
   --color-canvas: #faf8f3;
   --color-surface: #ffffff;
@@ -38,6 +39,10 @@
 
   .font-jp {
     font-family: var(--font-jp);
+  }
+
+  .font-klee {
+    font-family: var(--font-klee);
   }
 
   .pb-safe {

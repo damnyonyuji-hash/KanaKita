@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flame, Volume2, VolumeX, Clock, CheckCircle2 } from 'lucide-react';
+import { Flame, Volume2, VolumeX, Clock, CheckCircle2, PenTool } from 'lucide-react';
 import {
   BASIC_ROW_ORDER_SEQ,
   DAKUTEN_ROW_ORDER_SEQ,
@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { playTapSound, speakJapanese } from '../utils/audio';
 import { KanaChartGrid } from './KanaChartGrid';
+import { WritingPracticeModal } from './WritingPracticeModal';
 
 interface LessonHubViewProps {
   progress: UserProgress;
@@ -50,6 +51,7 @@ export function LessonHubView({
 }: LessonHubViewProps) {
   const [pulsingChar, setPulsingChar] = useState<string | null>(null);
   const [inspectedItem, setInspectedItem] = useState<KanaItem | null>(null);
+  const [writingStartIdx, setWritingStartIdx] = useState<number | null>(null);
 
   const activeLesson = getLessonById(progress.activeLessonId);
   const currentScript = progress.selectedScript;
@@ -290,6 +292,24 @@ export function LessonHubView({
                   <p>{displayLesson.note}</p>
                 )}
               </div>
+
+              {/* Direct writing practice trigger for today's letters */}
+              <div className="mt-3 flex justify-center border-t border-[#EFECE3] pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound(progress.soundEnabled);
+                    const startAt = inspectedItem
+                      ? Math.max(0, todayLetters.findIndex((k) => k.id === inspectedItem.id))
+                      : 0;
+                    setWritingStartIdx(startAt);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5ED] px-4 py-1.5 text-xs font-semibold text-[#0B6335] transition-colors hover:bg-[#D7EEE0]"
+                >
+                  <PenTool className="h-3.5 w-3.5" />
+                  Latihan menulis baris ini
+                </button>
+              </div>
             </div>
 
             {/* Mobile-only chart placement right below letters, matching Screenshot 1 */}
@@ -452,6 +472,15 @@ export function LessonHubView({
           </div>
         </section>
       </div>
+
+      {writingStartIdx !== null && (
+        <WritingPracticeModal
+          items={todayLetters}
+          initialIndex={writingStartIdx}
+          soundEnabled={progress.soundEnabled}
+          onClose={() => setWritingStartIdx(null)}
+        />
+      )}
     </main>
   );
 }

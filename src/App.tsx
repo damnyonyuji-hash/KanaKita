@@ -21,6 +21,7 @@ import {
   createLessonDrill,
   createRetryDrill,
   createTestOutDrill,
+  createWritingTestDrill,
 } from './utils/drillGenerator';
 import { getTodayKey, loadProgress, saveProgress } from './utils/storage';
 import { TopBar } from './components/TopBar';
@@ -29,7 +30,7 @@ import { DrillSession } from './components/DrillSession';
 import { DrillSummary } from './components/DrillSummary';
 import { ChartExplorerView } from './components/ChartExplorerView';
 import { LearningPathView } from './components/LearningPathView';
-import { TestOutView, TestScope } from './components/TestOutView';
+import { TestOutView, TestScope, WritingTestScope } from './components/TestOutView';
 import { SpeedTypingSession } from './components/SpeedTypingSession';
 
 interface FinishedDrill {
@@ -148,6 +149,16 @@ export default function App() {
     [progress.soundEnabled, progress.timerLimit]
   );
 
+  const handleStartWritingTest = useCallback(
+    (scope: WritingTestScope, hideGuide: boolean) => {
+      playTapSound(progress.soundEnabled);
+      const drill = createWritingTestDrill(scope, hideGuide);
+      setFinishedDrill(null);
+      setActiveDrill(drill);
+    },
+    [progress.soundEnabled]
+  );
+
   const handleStartSpeedTyping = useCallback(
     (config: SpeedTypingConfig) => {
       playTapSound(progress.soundEnabled);
@@ -210,8 +221,9 @@ export default function App() {
       const correctCount = firstPass.filter((r) => r.correct).length;
       const accuracy = firstPass.length > 0 ? correctCount / firstPass.length : 0;
       const isTestOut = activeDrill.kind === 'testout';
-      const passed = isTestOut
-        ? accuracy >= (activeDrill.passThreshold ?? 0.8)
+      const isWritingTest = activeDrill.kind === 'writing-test';
+      const passed = isTestOut || isWritingTest
+        ? accuracy >= (activeDrill.passThreshold ?? 0.7)
         : accuracy >= 0.7;
 
       playCompleteSound(passed, progress.soundEnabled);
@@ -219,15 +231,17 @@ export default function App() {
       if (passed && activeDrill.rowKeys && activeDrill.rowKeys.length > 0) {
         setProgress((prev) => {
           const nextMastered = { ...prev.masteredRows };
-          activeDrill.rowKeys?.forEach((k) => {
-            nextMastered[k] = true;
-          });
+          // Only mark all rows mastered on full test-out or lesson/custom drills
+          if (!isWritingTest) {
+            activeDrill.rowKeys?.forEach((k) => {
+              nextMastered[k] = true;
+            });
+          }
           const nextCompleted = new Set(prev.completedLessons);
           if (activeDrill.lessonId) {
             nextCompleted.add(activeDrill.lessonId);
           }
-          // Bonus XP for passing a test-out exam!
-          const bonusXp = isTestOut ? 50 : 20;
+          const bonusXp = isTestOut ? 50 : isWritingTest ? 35 : 20;
           return {
             ...prev,
             xp: prev.xp + bonusXp,
@@ -386,6 +400,7 @@ export default function App() {
           onSelectTimer={handleSetTimerLimit}
           onStartTest={handleStartTestOut}
           onStartSpeedTyping={handleStartSpeedTyping}
+          onStartWritingTest={handleStartWritingTest}
         />
       )}
     </div>

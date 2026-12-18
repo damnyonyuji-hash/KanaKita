@@ -37,7 +37,7 @@ export interface LessonDef {
   note: string;
 }
 
-export type DrillMode = 'reading' | 'listening' | 'reverse';
+export type DrillMode = 'reading' | 'listening' | 'reverse' | 'writing';
 
 export interface DrillQuestion {
   id: string;
@@ -46,6 +46,7 @@ export interface DrillQuestion {
   options: KanaItem[];
   isReview?: boolean;
   isRetry?: boolean;
+  hideGuide?: boolean; // true for memory-based writing test
 }
 
 export interface DrillAnswerRecord {
@@ -54,6 +55,7 @@ export interface DrillAnswerRecord {
   correct: boolean;
   xpEarned: number;
   timeMs: number;
+  writingScore?: number;
 }
 
 export type TimerLimit = 0 | 10 | 5;
@@ -62,7 +64,7 @@ export interface ActiveDrillConfig {
   id: string;
   title: string;
   subtitle: string;
-  kind: 'lesson' | 'custom' | 'testout' | 'retry';
+  kind: 'lesson' | 'custom' | 'testout' | 'retry' | 'writing-test';
   script: KanaScript | 'mixed';
   rowKeys?: string[]; // e.g., ['hiragana:a']
   lessonId?: string;

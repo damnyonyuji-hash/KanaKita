@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Play, Volume2, X } from 'lucide-react';
+import { Check, PenTool, Play, Volume2, X } from 'lucide-react';
 import {
   BASIC_ROW_ORDER_SEQ,
   DAKUTEN_ROW_ORDER_SEQ,
@@ -11,6 +11,7 @@ import {
 import { KanaGroup, KanaItem, KanaScript, UserProgress } from '../types';
 import { playTapSound, speakJapanese } from '../utils/audio';
 import { getRowAccuracy } from '../utils/storage';
+import { WritingPracticeModal } from './WritingPracticeModal';
 
 interface ChartExplorerViewProps {
   progress: UserProgress;
@@ -35,6 +36,7 @@ export function ChartExplorerView({
     getKanaByRow(progress.selectedScript, 'a')[0] || null
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [writingModalOpen, setWritingModalOpen] = useState(false);
 
   const script = progress.selectedScript;
   const rowIds = getRowOrderForGroup(group);
@@ -179,16 +181,30 @@ export function ChartExplorerView({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setMobileDrawerOpen(false);
-              onStartCustomDrill(script, [inspected.rowId]);
-            }}
-            className="btn-primary-tactile w-full rounded-xl bg-[#0B733E] py-3 text-sm font-bold text-white"
-          >
-            Latih {ROW_META[inspected.rowId]?.title.toLowerCase()}
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound(progress.soundEnabled);
+                setMobileDrawerOpen(false);
+                setWritingModalOpen(true);
+              }}
+              className="btn-tactile inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0B733E] bg-[#E8F5ED] py-3 text-xs font-bold text-[#0B6335] sm:text-sm"
+            >
+              <PenTool className="h-3.5 w-3.5" />
+              Latih tulis
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                onStartCustomDrill(script, [inspected.rowId]);
+              }}
+              className="btn-primary-tactile rounded-xl bg-[#0B733E] py-3 text-xs font-bold text-white sm:text-sm"
+            >
+              Latih baris
+            </button>
+          </div>
         </div>
       </>
     );
@@ -410,6 +426,20 @@ export function ChartExplorerView({
             {renderInspectorContent(true)}
           </div>
         </div>
+      )}
+
+      {writingModalOpen && inspected && (
+        <WritingPracticeModal
+          items={getKanaByRow(inspected.script, inspected.rowId)}
+          initialIndex={Math.max(
+            0,
+            getKanaByRow(inspected.script, inspected.rowId).findIndex(
+              (k) => k.id === inspected.id
+            )
+          )}
+          soundEnabled={progress.soundEnabled}
+          onClose={() => setWritingModalOpen(false)}
+        />
       )}
     </main>
   );
