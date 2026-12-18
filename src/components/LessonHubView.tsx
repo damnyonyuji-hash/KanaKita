@@ -352,8 +352,11 @@ export function LessonHubView({
                 onClick={() => onStartLesson(displayLesson)}
                 className="btn-primary-tactile w-full rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F3] sm:py-4"
               >
-                Mulai
+                Mulai belajar
               </button>
+              <p className="text-center text-[11px] text-[#7A827C]">
+                Dimulai dari pengenalan huruf &amp; cara mengingat, lalu latihan dengan petunjuk.
+              </p>
             </div>
           </div>
         </section>

@@ -174,6 +174,7 @@ export function createLessonDrill(
     lessonId: lesson.id,
     questions,
     timerLimit,
+    introItems: rowChars,
   };
 }
 
@@ -208,6 +209,7 @@ export function createCustomRowDrill(
     rowKeys: uniqueRows.map((rid) => `${script}:${rid}`),
     questions,
     timerLimit,
+    introItems: targetChars.slice(0, 12),
   };
 }
 

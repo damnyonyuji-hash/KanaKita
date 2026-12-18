@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
   Flame,
-  Flag,
+  Lightbulb,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -59,12 +60,20 @@ export function DrillSession({
   onComplete,
   onExit,
 }: DrillSessionProps) {
+  const introItems = config.introItems ?? [];
+  const [introDone, setIntroDone] = useState(introItems.length === 0);
+  const [introIndex, setIntroIndex] = useState(0);
+  const inIntro = !introDone && introItems.length > 0;
+  const currentIntroItem = inIntro ? introItems[introIndex] : undefined;
+
   const [queue, setQueue] = useState<DrillQuestion[]>(() => config.questions);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [records, setRecords] = useState<DrillAnswerRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
   const [showHint, setShowHint] = useState(false);
+  const [revealClue, setRevealClue] = useState(false);
+  const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [displayXp, setDisplayXp] = useState(initialXp);
   const [streak, setStreak] = useState(initialStreak);
@@ -82,11 +91,11 @@ export function DrillSession({
   const answered = selectedId !== null;
   const totalBase = config.questions.length;
 
-  const playQuestionAudio = useCallback(
-    (q: DrillQuestion | undefined, rate = 0.88) => {
-      if (!q || !soundEnabled) return;
+  const playCharAudio = useCallback(
+    (char: string, rate = 0.88) => {
+      if (!soundEnabled) return;
       setIsSpeaking(true);
-      speakJapanese(q.target.char, {
+      speakJapanese(char, {
         rate,
         enabled: soundEnabled,
         onEnd: () => setIsSpeaking(false),
@@ -97,11 +106,46 @@ export function DrillSession({
     [soundEnabled]
   );
 
+  const playQuestionAudio = useCallback(
+    (q: DrillQuestion | undefined, rate = 0.88) => {
+      if (!q) return;
+      playCharAudio(q.target.char, rate);
+    },
+    [playCharAudio]
+  );
+
+  const finishIntro = useCallback(() => {
+    playTapSound(soundEnabled);
+    sessionStartRef.current = Date.now();
+    questionStartRef.current = Date.now();
+    setIntroDone(true);
+  }, [soundEnabled]);
+
+  const handleIntroNext = useCallback(() => {
+    playTapSound(soundEnabled);
+    if (introIndex + 1 >= introItems.length) {
+      finishIntro();
+    } else {
+      setIntroIndex((prev) => prev + 1);
+    }
+  }, [introIndex, introItems.length, finishIntro, soundEnabled]);
+
+  // Auto-play audio during intro cards
+  useEffect(() => {
+    if (!inIntro || !currentIntroItem) return;
+    const timer = window.setTimeout(() => {
+      playCharAudio(currentIntroItem.char, 0.84);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [inIntro, currentIntroItem, playCharAudio]);
+
   // Auto-play audio when a new question loads
   useEffect(() => {
-    if (!currentQuestion) return;
+    if (inIntro || !currentQuestion) return;
     questionStartRef.current = Date.now();
     setShowHint(false);
+    setRevealClue(false);
+    setEliminatedIds([]);
     setWritingScore(null);
     setTimeLeft(config.timerLimit);
 
@@ -116,7 +160,7 @@ export function DrillSession({
       return () => window.clearTimeout(timer);
     }
     return undefined;
-  }, [currentIndex, currentQuestion, config.timerLimit, playQuestionAudio]);
+  }, [inIntro, currentIndex, currentQuestion, config.timerLimit, playQuestionAudio]);
 
   // Handle answer submission (single source of truth for click, key, timeout)
   const submitAnswer = useCallback(
@@ -226,9 +270,10 @@ export function DrillSession({
     [answered, currentQuestion, streak, soundEnabled, onRecordAnswer]
   );
 
-  // Per-question countdown timer (when enabled, paused on writing mode)
+  // Per-question countdown timer (paused during intro and writing mode)
   useEffect(() => {
     if (
+      inIntro ||
       !config.timerLimit ||
       answered ||
       !currentQuestion ||
@@ -247,7 +292,7 @@ export function DrillSession({
       });
     }, 100);
     return () => window.clearInterval(interval);
-  }, [config.timerLimit, answered, currentQuestion, submitAnswer]);
+  }, [inIntro, config.timerLimit, answered, currentQuestion, submitAnswer]);
 
   const handleNext = useCallback(() => {
     playTapSound(soundEnabled);
@@ -260,23 +305,51 @@ export function DrillSession({
     setCurrentIndex((prev) => prev + 1);
   }, [currentIndex, queue.length, onComplete, records, soundEnabled]);
 
-  // Lightning-fast keyboard shortcuts: 1-4 answer, R/Space audio, Enter next
+  const handleEliminateTwo = useCallback(() => {
+    if (!currentQuestion || eliminatedIds.length > 0 || answered) return;
+    playTapSound(soundEnabled);
+    const wrong = currentQuestion.options.filter(
+      (opt) => opt.id !== currentQuestion.target.id
+    );
+    const toRemove = wrong.slice(0, 2).map((opt) => opt.id);
+    setEliminatedIds(toRemove);
+  }, [currentQuestion, eliminatedIds.length, answered, soundEnabled]);
+
+  // Lightning-fast keyboard shortcuts: 1-4 answer, R/Space audio, H hint, Enter next
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onExit();
         return;
       }
+      if (inIntro && currentIntroItem) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleIntroNext();
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          playCharAudio(currentIntroItem.char, 0.84);
+        } else if (e.key === 'ArrowLeft' && introIndex > 0) {
+          e.preventDefault();
+          setIntroIndex((prev) => Math.max(0, prev - 1));
+        }
+        return;
+      }
       if (!answered) {
         const digit = Number(e.key);
-        if (digit >= 1 && digit <= 4 && currentQuestion?.options[digit - 1]) {
+        const opt = currentQuestion?.options[digit - 1];
+        if (digit >= 1 && digit <= 4 && opt && !eliminatedIds.includes(opt.id)) {
           e.preventDefault();
-          submitAnswer(currentQuestion.options[digit - 1].id);
+          submitAnswer(opt.id);
           return;
         }
         if (e.key.toLowerCase() === 'r' || e.key === ' ') {
           e.preventDefault();
           playQuestionAudio(currentQuestion);
+        } else if (e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          playTapSound(soundEnabled);
+          setShowHint((prev) => !prev);
         }
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -285,7 +358,182 @@ export function DrillSession({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [answered, currentQuestion, submitAnswer, handleNext, playQuestionAudio, onExit]);
+  }, [
+    inIntro,
+    currentIntroItem,
+    introIndex,
+    handleIntroNext,
+    playCharAudio,
+    answered,
+    currentQuestion,
+    eliminatedIds,
+    submitAnswer,
+    handleNext,
+    playQuestionAudio,
+    soundEnabled,
+    onExit,
+  ]);
+
+  // Guided introduction phase before quiz questions
+  if (inIntro && currentIntroItem) {
+    const isLastIntro = introIndex + 1 >= introItems.length;
+    const scriptName = currentIntroItem.script === 'hiragana' ? 'Hiragana' : 'Katakana';
+
+    return (
+      <div className="flex min-h-dvh flex-col bg-[#FAF8F3]">
+        <header className="sticky top-0 z-30 border-b border-[#EAE5DA] bg-[#FAF8F3]/95 backdrop-blur-md">
+          <div className="mx-auto max-w-2xl px-3 pb-2 pt-2.5 sm:px-6 sm:pb-2.5 sm:pt-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={onExit}
+                aria-label="Keluar dari materi"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5DFD2] bg-white text-[#5D665F] transition-colors hover:border-[#CFC7B7] hover:text-[#1D231F] sm:h-10 sm:w-10"
+              >
+                <X className="h-4 w-4 sm:h-5 sm:w-5" />
+              </button>
+
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                {introItems.map((item, idx) => (
+                  <span
+                    key={item.id}
+                    className={`h-2.5 min-w-0 flex-1 rounded-full transition-colors ${
+                      idx < introIndex
+                        ? 'bg-[#0B733E]'
+                        : idx === introIndex
+                        ? 'border-2 border-[#0B733E] bg-white'
+                        : 'bg-[#E8E3D9]'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleSound}
+                aria-label={soundEnabled ? 'Bisukan suara' : 'Aktifkan suara'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#5D665F] hover:bg-[#EFECE3]"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="h-4 w-4" />
+                ) : (
+                  <VolumeX className="h-4 w-4 text-[#C9372C]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={finishIntro}
+                className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold text-[#5D665F] transition-colors hover:bg-[#EFECE3] hover:text-[#1D231F]"
+              >
+                Lewati
+              </button>
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-[#0B733E] sm:mt-2 sm:text-[11px]">
+              <span>PENGENALAN · {config.title.toUpperCase()}</span>
+              <span className="shrink-0 whitespace-nowrap tracking-normal tabular-nums text-[#8C928B]">
+                {introIndex + 1} / {introItems.length}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pb-8 sm:pt-7">
+          <div
+            key={currentIntroItem.id}
+            className="animate-card-enter flex flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:flex-none sm:rounded-[28px] sm:px-8 sm:py-10"
+          >
+            <span className="rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-[11px] font-semibold text-[#0B6335] sm:text-xs">
+              Kenali huruf {scriptName} ini
+            </span>
+
+            <p className="font-jp mt-5 text-7xl font-medium leading-none text-[#1D231F] sm:mt-6 sm:text-8xl">
+              {currentIntroItem.char}
+            </p>
+
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-xs font-medium text-[#7A827C]">Dibaca</span>
+              <span className="text-3xl font-extrabold tracking-tight text-[#0B733E] sm:text-4xl">
+                {currentIntroItem.romaji}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => playCharAudio(currentIntroItem.char, 0.84)}
+              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] transition-all hover:bg-[#D7EEE0] active:scale-95 sm:px-5 sm:py-2.5 sm:text-sm"
+            >
+              <RotateCcw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isSpeaking ? 'animate-spin' : ''}`} />
+              Putar audio
+            </button>
+
+            <div className="mt-6 w-full max-w-md space-y-2.5 text-left">
+              <div className="rounded-2xl border border-[#EFECE3] bg-[#FAF8F3] px-4 py-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#A66200]">
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  Cara mengingat
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#3B423D] sm:text-sm">
+                  {currentIntroItem.tip}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  speakJapanese(currentIntroItem.exampleWord, {
+                    enabled: soundEnabled,
+                    rate: 0.85,
+                  })
+                }
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#EAE5DA] bg-white px-4 py-3 text-left transition-colors hover:border-[#0B733E]"
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#7A827C]">Contoh kata</p>
+                  <p className="font-jp mt-0.5 text-base font-bold text-[#1D231F]">
+                    {currentIntroItem.exampleWord}
+                    <span className="ml-2 font-sans text-xs font-semibold text-[#0B733E]">
+                      {currentIntroItem.exampleReading}
+                    </span>
+                  </p>
+                  <p className="text-xs text-[#5D665F]">
+                    Artinya: {currentIntroItem.exampleMeaning}
+                  </p>
+                </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F5ED] text-[#0B6335]">
+                  <Volume2 className="h-4 w-4" />
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pb-safe mt-5 flex items-center gap-2.5 sm:mt-6">
+            {introIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound(soundEnabled);
+                  setIntroIndex((prev) => Math.max(0, prev - 1));
+                }}
+                aria-label="Huruf sebelumnya"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-[#E2DDD2] bg-white text-[#5D665F] hover:border-[#C5BEB0] hover:text-[#1D231F]"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleIntroNext}
+              className="btn-primary-tactile flex-1 rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] focus-visible:ring-offset-2 sm:py-4"
+            >
+              {isLastIntro ? 'Mulai latihan' : 'Mengerti, lanjut'}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (!currentQuestion) return null;
 
@@ -452,23 +700,25 @@ export function DrillSession({
           key={currentQuestion.id}
           className="animate-card-enter relative flex min-h-[210px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-4 py-7 sm:min-h-[320px] sm:flex-none sm:rounded-[28px] sm:px-6 sm:py-10"
         >
-          {/* Hint / tip button in top-right (replaces passive flag with working help!) */}
-          <button
-            type="button"
-            onClick={() => {
-              playTapSound(soundEnabled);
-              setShowHint((prev) => !prev);
-            }}
-            aria-label="Lihat petunjuk huruf"
-            title="Lihat petunjuk"
-            className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:right-4 sm:top-4 ${
-              showHint
-                ? 'bg-[#E8F5ED] text-[#0B733E]'
-                : 'text-[#9AA19B] hover:bg-[#F4F1EA] hover:text-[#1D231F]'
-            }`}
-          >
-            <Flag className="h-4 w-4" />
-          </button>
+          {/* Clear Hint button in top-right (replaces subtle flag icon) */}
+          {!answered && (
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound(soundEnabled);
+                setShowHint((prev) => !prev);
+              }}
+              aria-label="Lihat petunjuk"
+              className={`absolute right-3 top-3 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:right-4 sm:top-4 sm:h-9 sm:px-3 sm:text-xs ${
+                showHint
+                  ? 'bg-[#FEF3DC] text-[#A66200] ring-1 ring-[#F5C96B]'
+                  : 'bg-[#FAF8F3] text-[#7A827C] hover:bg-[#FEF3DC] hover:text-[#A66200]'
+              }`}
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span>Hint</span>
+            </button>
+          )}
 
           {/* Soft mint instruction chip */}
           <span className="max-w-[85%] rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#0B6335] sm:px-4 sm:text-xs">
@@ -542,11 +792,57 @@ export function DrillSession({
             </button>
           )}
 
-          {/* Optional mnemonic hint */}
+          {/* Helpful mode-aware hint panel */}
           {showHint && !answered && (
-            <p className="animate-card-enter mt-4 max-w-sm rounded-xl bg-[#FAF8F3] px-3.5 py-2 text-center text-[11px] leading-relaxed text-[#5D665F] sm:mt-5 sm:px-4 sm:py-2.5 sm:text-xs">
-              Petunjuk: {currentQuestion.target.tip}
-            </p>
+            <div className="animate-card-enter mt-4 w-full max-w-md rounded-2xl border border-[#F5DFA8] bg-[#FFFBEB] px-3.5 py-2.5 text-left text-[11px] leading-relaxed text-[#5D5337] sm:mt-5 sm:px-4 sm:py-3 sm:text-xs">
+              <p className="font-semibold text-[#8A5200]">
+                Petunjuk: <span className="font-normal text-[#4F4835]">{currentQuestion.target.tip}</span>
+              </p>
+              {isReverse ? (
+                <p className="mt-1">
+                  Contoh kata: <span className="font-semibold">{currentQuestion.target.exampleReading}</span> ({currentQuestion.target.exampleMeaning})
+                </p>
+              ) : (
+                <p className="mt-1">
+                  Awalan bunyi: <span className="font-bold text-[#8A5200]">&ldquo;{currentQuestion.target.romaji[0]}…&rdquo;</span>
+                  {' · '}Contoh arti: {currentQuestion.target.exampleMeaning}
+                </p>
+              )}
+              {revealClue && (
+                <p className="mt-1.5 rounded-lg bg-white/80 px-2.5 py-1 font-semibold text-[#0B733E]">
+                  {isReverse ? (
+                    <>Bentuk huruf: <span className="font-jp text-base">{currentQuestion.target.char}</span></>
+                  ) : (
+                    <>Bacaan lengkap: {currentQuestion.target.romaji}</>
+                  )}
+                </p>
+              )}
+              {!isWriting && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {eliminatedIds.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={handleEliminateTwo}
+                      className="rounded-lg border border-[#E5C878] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8A5200] hover:bg-[#FEF3DC]"
+                    >
+                      Persempit 2 pilihan
+                    </button>
+                  )}
+                  {!revealClue && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound(soundEnabled);
+                        setRevealClue(true);
+                      }}
+                      className="rounded-lg border border-[#E5C878] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8A5200] hover:bg-[#FEF3DC]"
+                    >
+                      {isReverse ? 'Lihat huruf' : 'Lihat bacaan'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -562,10 +858,14 @@ export function DrillSession({
           {currentQuestion.options.map((option, idx) => {
             const isSelected = selectedId === option.id;
             const isTarget = option.id === currentQuestion.target.id;
+            const isEliminated = !answered && eliminatedIds.includes(option.id);
 
             let stateClass =
               'btn-tactile border-2 border-[#E2DDD2] bg-white text-[#1D231F] hover:border-[#C5BEB0] hover:bg-[#FCFBF7]';
-            if (answered) {
+            if (isEliminated) {
+              stateClass =
+                'border-2 border-dashed border-[#E5DFD2] bg-[#F5F2EB] text-[#B3B8B2] opacity-40 line-through';
+            } else if (answered) {
               if (isTarget) {
                 stateClass =
                   'btn-correct-tactile border-2 border-[#08582F] bg-[#0B733E] text-white';
@@ -582,7 +882,7 @@ export function DrillSession({
               <button
                 key={option.id}
                 type="button"
-                disabled={answered}
+                disabled={answered || isEliminated}
                 onClick={() => submitAnswer(option.id)}
                 className={`relative flex min-h-[68px] items-center justify-center rounded-2xl px-3 py-3 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] sm:min-h-[88px] sm:px-4 sm:py-4 ${stateClass}`}
               >

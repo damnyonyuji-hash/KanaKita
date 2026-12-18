@@ -71,6 +71,7 @@ export interface ActiveDrillConfig {
   questions: DrillQuestion[];
   timerLimit: TimerLimit;
   passThreshold?: number; // e.g. 0.8 for test-out
+  introItems?: KanaItem[]; // guided introduction cards shown before quiz starts
 }
 
 export interface CharStat {
@@ -134,6 +135,7 @@ export interface VocabQuizConfig {
   subtitle: string;
   items: VocabItem[];
   questions: VocabQuizQuestion[];
+  introItems?: VocabItem[]; // unique target words introduced before quiz starts
 }
 
 export type SpeedTypingScope =

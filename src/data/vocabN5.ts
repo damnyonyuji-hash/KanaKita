@@ -87,10 +87,16 @@ export function createVocabQuiz(
     };
   });
 
+  const introMap = new Map<string, VocabItem>();
+  questions.forEach((q) => {
+    introMap.set(q.target.id, q.target);
+  });
+
   return {
     title,
     subtitle,
     items: source,
     questions,
+    introItems: Array.from(introMap.values()),
   };
 }

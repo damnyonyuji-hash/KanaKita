@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronLeft,
   Flame,
+  Lightbulb,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -44,10 +46,18 @@ export function VocabQuizSession({
   onComplete,
   onExit,
 }: VocabQuizSessionProps) {
+  const introItems = config.introItems ?? [];
+  const [introDone, setIntroDone] = useState(introItems.length === 0);
+  const [introIndex, setIntroIndex] = useState(0);
+  const inIntro = !introDone && introItems.length > 0;
+  const currentIntro = inIntro ? introItems[introIndex] : undefined;
+
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<{ q: VocabQuizQuestion; correct: boolean }[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [eliminatedIds, setEliminatedIds] = useState<string[]>([]);
   const [displayXp, setDisplayXp] = useState(initialXp);
   const [streak, setStreak] = useState(initialStreak);
   const [lastXp, setLastXp] = useState(0);
@@ -62,9 +72,34 @@ export function VocabQuizSession({
     [showKanji]
   );
 
+  const finishIntro = useCallback(() => {
+    playTapSound(soundEnabled);
+    setIntroDone(true);
+  }, [soundEnabled]);
+
+  const handleIntroNext = useCallback(() => {
+    playTapSound(soundEnabled);
+    if (introIndex + 1 >= introItems.length) {
+      finishIntro();
+    } else {
+      setIntroIndex((prev) => prev + 1);
+    }
+  }, [introIndex, introItems.length, finishIntro, soundEnabled]);
+
+  // Auto-play audio during intro cards
+  useEffect(() => {
+    if (!inIntro || !currentIntro || finished) return;
+    const t = window.setTimeout(() => {
+      speakJapanese(currentIntro.kana, { enabled: soundEnabled, rate: 0.88 });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [inIntro, currentIntro, finished, soundEnabled]);
+
   // Auto-play audio for listening & JP→ID questions
   useEffect(() => {
-    if (!current || finished) return;
+    if (inIntro || !current || finished) return;
+    setShowHint(false);
+    setEliminatedIds([]);
     if (current.mode === 'listening' || current.mode === 'jp-to-id') {
       const t = window.setTimeout(() => {
         speakJapanese(current.target.kana, { enabled: soundEnabled });
@@ -72,7 +107,7 @@ export function VocabQuizSession({
       return () => window.clearTimeout(t);
     }
     return undefined;
-  }, [current, finished, soundEnabled]);
+  }, [inIntro, current, finished, soundEnabled]);
 
   const submitOption = useCallback(
     (optionId: string) => {
@@ -120,6 +155,13 @@ export function VocabQuizSession({
     setIndex((prev) => prev + 1);
   }, [index, config.questions.length, results, soundEnabled, onComplete]);
 
+  const handleEliminateTwo = useCallback(() => {
+    if (!current || eliminatedIds.length > 0 || answered) return;
+    playTapSound(soundEnabled);
+    const wrong = current.options.filter((opt) => opt.id !== current.target.id);
+    setEliminatedIds(wrong.slice(0, 2).map((opt) => opt.id));
+  }, [current, eliminatedIds.length, answered, soundEnabled]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -127,14 +169,32 @@ export function VocabQuizSession({
         return;
       }
       if (finished) return;
+      if (inIntro && currentIntro) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleIntroNext();
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          speakJapanese(currentIntro.kana, { enabled: soundEnabled, rate: 0.88 });
+        } else if (e.key === 'ArrowLeft' && introIndex > 0) {
+          e.preventDefault();
+          setIntroIndex((prev) => Math.max(0, prev - 1));
+        }
+        return;
+      }
       if (!answered) {
         const d = Number(e.key);
-        if (d >= 1 && d <= 4 && current?.options[d - 1]) {
+        const opt = current?.options[d - 1];
+        if (d >= 1 && d <= 4 && opt && !eliminatedIds.includes(opt.id)) {
           e.preventDefault();
-          submitOption(current.options[d - 1].id);
+          submitOption(opt.id);
         } else if (e.key.toLowerCase() === 'r' || e.key === ' ') {
           e.preventDefault();
           speakJapanese(current.target.kana, { enabled: soundEnabled });
+        } else if (e.key.toLowerCase() === 'h') {
+          e.preventDefault();
+          playTapSound(soundEnabled);
+          setShowHint((prev) => !prev);
         }
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -143,7 +203,170 @@ export function VocabQuizSession({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [answered, finished, current, submitOption, handleNext, soundEnabled, onExit]);
+  }, [
+    inIntro,
+    currentIntro,
+    introIndex,
+    handleIntroNext,
+    answered,
+    finished,
+    current,
+    eliminatedIds,
+    submitOption,
+    handleNext,
+    soundEnabled,
+    onExit,
+  ]);
+
+  // Guided vocabulary introduction before quiz questions
+  if (inIntro && currentIntro) {
+    const isLastIntro = introIndex + 1 >= introItems.length;
+    return (
+      <div className="flex min-h-dvh flex-col bg-[#FAF8F3]">
+        <header className="sticky top-0 z-30 border-b border-[#EAE5DA] bg-[#FAF8F3]/95 backdrop-blur-md">
+          <div className="mx-auto max-w-2xl px-3 pb-2 pt-2.5 sm:px-6">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={onExit}
+                aria-label="Keluar dari materi"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5DFD2] bg-white text-[#5D665F]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="flex min-w-0 flex-1 items-center gap-[3px] sm:gap-1">
+                {introItems.map((item, idx) => (
+                  <span
+                    key={item.id}
+                    className={`h-2.5 min-w-0 flex-1 rounded-full transition-colors ${
+                      idx < introIndex
+                        ? 'bg-[#0B733E]'
+                        : idx === introIndex
+                        ? 'border-2 border-[#0B733E] bg-white'
+                        : 'bg-[#E8E3D9]'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleSound}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#5D665F]"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="h-4 w-4" />
+                ) : (
+                  <VolumeX className="h-4 w-4 text-[#C9372C]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={finishIntro}
+                className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold text-[#5D665F] hover:bg-[#EFECE3] hover:text-[#1D231F]"
+              >
+                Lewati
+              </button>
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-[#0B733E] sm:text-[11px]">
+              <span>PENGENALAN KATA · KOSAKATA N5</span>
+              <span className="tracking-normal tabular-nums text-[#8C928B]">
+                {introIndex + 1} / {introItems.length}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pt-7">
+          <div
+            key={currentIntro.id}
+            className="animate-card-enter flex flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:flex-none sm:rounded-[28px] sm:px-8 sm:py-9"
+          >
+            <span className="rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-[11px] font-semibold text-[#0B6335] sm:text-xs">
+              Kenali kata baru ini · {currentIntro.pos}
+            </span>
+
+            <p className="font-jp mt-5 text-4xl font-bold text-[#1D231F] sm:text-6xl">
+              {displayJp(currentIntro)}
+            </p>
+            {showKanji && currentIntro.kanji && (
+              <p className="font-jp mt-2 text-lg font-medium text-[#5D665F]">
+                {currentIntro.kana}
+              </p>
+            )}
+            <p className="mt-1 text-sm font-semibold text-[#0B733E]">
+              {currentIntro.romaji}
+            </p>
+
+            <div className="mt-4 rounded-2xl bg-[#FAF8F3] px-5 py-2.5">
+              <p className="text-[11px] font-medium text-[#7A827C]">Artinya</p>
+              <p className="text-xl font-extrabold text-[#1D231F] sm:text-2xl">
+                {currentIntro.meaning}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                speakJapanese(currentIntro.kana, { enabled: soundEnabled, rate: 0.88 })
+              }
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] hover:bg-[#D7EEE0] sm:text-sm"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Putar audio
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                speakJapanese(currentIntro.exampleJp, { enabled: soundEnabled, rate: 0.88 })
+              }
+              className="mt-5 flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border border-[#EAE5DA] bg-white px-4 py-3 text-left transition-colors hover:border-[#0B733E]"
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#7A827C]">Contoh kalimat</p>
+                <p className="font-jp mt-0.5 text-sm font-bold text-[#1D231F]">
+                  {currentIntro.exampleJp}
+                </p>
+                <p className="mt-0.5 text-xs text-[#5D665F]">
+                  {currentIntro.exampleId}
+                </p>
+              </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F5ED] text-[#0B6335]">
+                <Volume2 className="h-4 w-4" />
+              </span>
+            </button>
+          </div>
+
+          <div className="pb-safe mt-5 flex items-center gap-2.5 sm:mt-6">
+            {introIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapSound(soundEnabled);
+                  setIntroIndex((prev) => Math.max(0, prev - 1));
+                }}
+                aria-label="Kata sebelumnya"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-[#E2DDD2] bg-white text-[#5D665F]"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleIntroNext}
+              className="btn-primary-tactile flex-1 rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white"
+            >
+              {isLastIntro ? 'Mulai kuis' : 'Mengerti, lanjut'}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (finished) {
     const correctCount = results.filter((r) => r.correct).length;
@@ -318,8 +541,27 @@ export function VocabQuizSession({
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pt-7">
         <div
           key={current.id}
-          className="animate-card-enter flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:min-h-[260px] sm:flex-none sm:rounded-[28px]"
+          className="animate-card-enter relative flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:min-h-[260px] sm:flex-none sm:rounded-[28px]"
         >
+          {!answered && (
+            <button
+              type="button"
+              onClick={() => {
+                playTapSound(soundEnabled);
+                setShowHint((prev) => !prev);
+              }}
+              aria-label="Lihat petunjuk"
+              className={`absolute right-3 top-3 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:right-4 sm:top-4 sm:h-9 sm:px-3 sm:text-xs ${
+                showHint
+                  ? 'bg-[#FEF3DC] text-[#A66200] ring-1 ring-[#F5C96B]'
+                  : 'bg-[#FAF8F3] text-[#7A827C] hover:bg-[#FEF3DC] hover:text-[#A66200]'
+              }`}
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span>Hint</span>
+            </button>
+          )}
+
           <span className="rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-[11px] font-semibold text-[#0B6335] sm:text-xs">
             {promptChip}
           </span>
@@ -373,6 +615,69 @@ export function VocabQuizSession({
             <RotateCcw className="h-3.5 w-3.5" />
             Putar audio
           </button>
+
+          {showHint && !answered && (
+            <div className="animate-card-enter mt-4 w-full max-w-md rounded-2xl border border-[#F5DFA8] bg-[#FFFBEB] px-3.5 py-2.5 text-left text-[11px] leading-relaxed text-[#5D5337] sm:px-4 sm:py-3 sm:text-xs">
+              <p className="font-semibold text-[#8A5200]">
+                Petunjuk: <span className="font-normal text-[#4F4835]">Jenis kata {current.target.pos}</span>
+              </p>
+              {isListening && (
+                <p className="mt-1 font-jp text-sm font-bold text-[#1D231F]">
+                  {displayJp(current.target)}{' '}
+                  <span className="font-sans text-xs font-semibold text-[#0B733E]">
+                    ({current.target.romaji})
+                  </span>
+                </p>
+              )}
+              {isIdToJp && (
+                <p className="mt-1">
+                  Awalan bunyi:{' '}
+                  <span className="font-bold text-[#8A5200]">
+                    &ldquo;{current.target.romaji.slice(0, 2)}…&rdquo;
+                  </span>
+                </p>
+              )}
+              {!isListening && !isIdToJp && (
+                <p className="mt-1">
+                  Awalan arti:{' '}
+                  <span className="font-bold text-[#8A5200]">
+                    &ldquo;{current.target.meaning[0]}…&rdquo;
+                  </span>
+                  {!showRomaji && (
+                    <>
+                      {' · '}Romaji:{' '}
+                      <span className="font-semibold text-[#0B733E]">
+                        {current.target.romaji}
+                      </span>
+                    </>
+                  )}
+                </p>
+              )}
+              {!isIdToJp && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakJapanese(current.target.exampleJp, { enabled: soundEnabled })
+                  }
+                  className="mt-1.5 inline-flex items-center gap-1.5 text-left font-medium text-[#0B733E] hover:underline"
+                >
+                  <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                  <span className="font-jp">{current.target.exampleJp}</span>
+                </button>
+              )}
+              {eliminatedIds.length === 0 && (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={handleEliminateTwo}
+                    className="rounded-lg border border-[#E5C878] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8A5200] hover:bg-[#FEF3DC]"
+                  >
+                    Persempit 2 pilihan
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div
@@ -383,10 +688,14 @@ export function VocabQuizSession({
           {current.options.map((opt, idx) => {
             const isSel = selectedId === opt.id;
             const isTgt = opt.id === current.target.id;
+            const isEliminated = !answered && eliminatedIds.includes(opt.id);
 
             let cls =
               'btn-tactile border-2 border-[#E2DDD2] bg-white text-[#1D231F] hover:border-[#C5BEB0]';
-            if (answered) {
+            if (isEliminated) {
+              cls =
+                'border-2 border-dashed border-[#E5DFD2] bg-[#F5F2EB] text-[#B3B8B2] opacity-40 line-through';
+            } else if (answered) {
               if (isTgt) cls = 'btn-correct-tactile border-2 border-[#08582F] bg-[#0B733E] text-white';
               else if (isSel && !isCorrect)
                 cls = 'btn-wrong-tactile animate-shake border-2 border-[#A5281F] bg-[#D1382D] text-white';
@@ -397,7 +706,7 @@ export function VocabQuizSession({
               <button
                 key={opt.id}
                 type="button"
-                disabled={answered}
+                disabled={answered || isEliminated}
                 onClick={() => submitOption(opt.id)}
                 className={`relative flex min-h-[58px] items-center justify-center rounded-2xl px-4 py-3 text-center font-bold sm:min-h-[76px] ${cls}`}
               >
