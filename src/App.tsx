@@ -11,6 +11,7 @@ import {
   KanaItem,
   KanaScript,
   LessonDef,
+  SpeedTypingConfig,
   TimerLimit,
   UserProgress,
 } from './types';
@@ -29,6 +30,7 @@ import { DrillSummary } from './components/DrillSummary';
 import { ChartExplorerView } from './components/ChartExplorerView';
 import { LearningPathView } from './components/LearningPathView';
 import { TestOutView, TestScope } from './components/TestOutView';
+import { SpeedTypingSession } from './components/SpeedTypingSession';
 
 interface FinishedDrill {
   config: ActiveDrillConfig;
@@ -41,6 +43,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>('learn');
   const [activeDrill, setActiveDrill] = useState<ActiveDrillConfig | null>(null);
   const [finishedDrill, setFinishedDrill] = useState<FinishedDrill | null>(null);
+  const [activeSpeedTyping, setActiveSpeedTyping] = useState<SpeedTypingConfig | null>(null);
 
   useEffect(() => {
     saveProgress(progress);
@@ -145,6 +148,34 @@ export default function App() {
     [progress.soundEnabled, progress.timerLimit]
   );
 
+  const handleStartSpeedTyping = useCallback(
+    (config: SpeedTypingConfig) => {
+      playTapSound(progress.soundEnabled);
+      setFinishedDrill(null);
+      setActiveDrill(null);
+      setActiveSpeedTyping(config);
+    },
+    [progress.soundEnabled]
+  );
+
+  const handleFinishSpeedTyping = useCallback(
+    (summary: { kpm: number; correct: number; skipped: number; bonusXp: number }) => {
+      const today = getTodayKey();
+      setProgress((prev) => ({
+        ...prev,
+        xp: prev.xp + summary.bonusXp,
+        dailyXp:
+          prev.lastPracticeDate === today
+            ? prev.dailyXp + summary.bonusXp
+            : summary.bonusXp,
+        lastPracticeDate: today,
+        bestKpm:
+          summary.correct >= 3 ? Math.max(prev.bestKpm || 0, summary.kpm) : prev.bestKpm || 0,
+      }));
+    },
+    []
+  );
+
   const handleRecordAnswer = useCallback(
     (item: KanaItem, correct: boolean, xpEarned: number, newStreak: number) => {
       const today = getTodayKey();
@@ -229,6 +260,24 @@ export default function App() {
     if (idx === -1 || idx + 1 >= LESSONS.length) return undefined;
     return LESSONS[idx + 1];
   };
+
+  // Conveyor-belt speed typing test
+  if (activeSpeedTyping) {
+    return (
+      <SpeedTypingSession
+        config={activeSpeedTyping}
+        soundEnabled={progress.soundEnabled}
+        bestKpm={progress.bestKpm || 0}
+        onToggleSound={handleToggleSound}
+        onRecordResult={handleRecordAnswer}
+        onFinishSession={handleFinishSpeedTyping}
+        onExit={() => {
+          playTapSound(progress.soundEnabled);
+          setActiveSpeedTyping(null);
+        }}
+      />
+    );
+  }
 
   // Distraction-free drill screen (Screenshots 2 & 3)
   if (activeDrill) {
@@ -333,8 +382,10 @@ export default function App() {
         <TestOutView
           timerLimit={progress.timerLimit}
           soundEnabled={progress.soundEnabled}
+          bestKpm={progress.bestKpm || 0}
           onSelectTimer={handleSetTimerLimit}
           onStartTest={handleStartTestOut}
+          onStartSpeedTyping={handleStartSpeedTyping}
         />
       )}
     </div>

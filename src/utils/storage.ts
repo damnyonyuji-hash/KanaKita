@@ -24,6 +24,7 @@ export function getDefaultProgress(): UserProgress {
     soundEnabled: true,
     timerLimit: 0,
     questionCountPref: 17,
+    bestKpm: 0,
   };
 }
 

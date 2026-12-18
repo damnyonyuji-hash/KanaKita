@@ -90,6 +90,25 @@ export interface UserProgress {
   soundEnabled: boolean;
   timerLimit: TimerLimit;
   questionCountPref: 10 | 17 | 25;
+  bestKpm: number;
 }
 
 export type AppView = 'learn' | 'chart' | 'path' | 'testout';
+
+export type SpeedTypingScope =
+  | 'hiragana-basic'
+  | 'katakana-basic'
+  | 'dakuten-yoon'
+  | 'hiragana-all'
+  | 'katakana-all'
+  | 'mixed';
+
+export type SpeedTypingDuration = 30 | 60 | 90 | 0; // 0 = no limit (count up)
+
+export interface SpeedTypingConfig {
+  scope: SpeedTypingScope;
+  duration: SpeedTypingDuration;
+  speakOnCorrect: boolean;
+  customItems?: KanaItem[];
+}
+
