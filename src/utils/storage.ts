@@ -25,6 +25,9 @@ export function getDefaultProgress(): UserProgress {
     timerLimit: 0,
     questionCountPref: 17,
     bestKpm: 0,
+    masteredVocab: [],
+    showVocabRomaji: true,
+    showVocabKanji: true,
   };
 }
 
@@ -45,6 +48,9 @@ export function loadProgress(): UserProgress {
       masteredRows: parsed.masteredRows ?? {},
       completedLessons: Array.isArray(parsed.completedLessons)
         ? parsed.completedLessons
+        : [],
+      masteredVocab: Array.isArray(parsed.masteredVocab)
+        ? parsed.masteredVocab
         : [],
       charStats: parsed.charStats ?? {},
     };

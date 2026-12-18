@@ -1,9 +1,10 @@
-import { CheckCircle2, Lock, Play } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Lock, Play } from 'lucide-react';
 import {
   UPCOMING_STAGES,
   getKanaByRow,
   getLessonsByScriptAndGroup,
 } from '../data/kana';
+import { ALL_VOCAB_N5, VOCAB_CATEGORIES } from '../data/vocabN5';
 import { KanaGroup, KanaScript, LessonDef, UserProgress } from '../types';
 import { getRowAccuracy } from '../utils/storage';
 
@@ -11,6 +12,7 @@ interface LearningPathViewProps {
   progress: UserProgress;
   onStartLesson: (lesson: LessonDef) => void;
   onOpenTestOut: () => void;
+  onOpenVocab: () => void;
 }
 
 interface StageSectionDef {
@@ -56,7 +58,12 @@ export function LearningPathView({
   progress,
   onStartLesson,
   onOpenTestOut,
+  onOpenVocab,
 }: LearningPathViewProps) {
+  const vocabMastered = (progress.masteredVocab || []).length;
+  const vocabTotal = ALL_VOCAB_N5.length;
+  const vocabPercent = Math.round((vocabMastered / Math.max(vocabTotal, 1)) * 100);
+
   return (
     <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-14">
       <div className="flex flex-col gap-2 border-b border-[#EAE5DA] pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:pb-5">
@@ -177,6 +184,48 @@ export function LearningPathView({
             </section>
           );
         })}
+
+        {/* Active Stage 5: Kosakata Wajib JLPT N5 */}
+        <section>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#1D231F]">
+                Tahap 5. Kosakata Wajib JLPT N5
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5D665F]">
+                {vocabTotal} kosakata inti dalam {VOCAB_CATEGORIES.length} tema, lengkap dengan audio, contoh kalimat, flashcard &amp; kuis
+              </p>
+            </div>
+            <span className="text-xs font-bold tabular-nums text-[#0B733E]">
+              {vocabMastered}/{vocabTotal} hafal · {vocabPercent}%
+            </span>
+          </div>
+
+          <div className="mb-5 h-2 w-full overflow-hidden rounded-full bg-[#ECE7DC]">
+            <div
+              className="h-full rounded-full bg-[#0B733E] transition-all duration-300"
+              style={{ width: `${vocabPercent}%` }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenVocab}
+            className="btn-tactile flex w-full items-center justify-between gap-4 rounded-2xl border border-[#C6E6D4] bg-[#F5FBF7] px-5 py-4 text-left transition-colors hover:border-[#0B733E]"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[#1D231F]">
+                Buka Modul Kosakata Wajib N5
+              </p>
+              <p className="mt-1 text-xs text-[#5D665F]">
+                Salam, angka, waktu, orang, benda, makanan, tempat, kata kerja, kata sifat &amp; kata tanya
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B733E] text-white">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        </section>
 
         {/* Upcoming Japanese curriculum stages */}
         <section className="border-t border-[#EAE5DA] pt-8">

@@ -579,13 +579,6 @@ export const PRAISE_WRONG = [
 // Roadmap preview for upcoming curriculum stages beyond Kana
 export const UPCOMING_STAGES = [
   {
-    id: 'stage-vocab',
-    number: 5,
-    title: 'Kosakata Harian',
-    subtitle: 'Salam, angka, waktu, makanan, dan benda sekitar',
-    itemCount: '120 kata',
-  },
-  {
     id: 'stage-grammar',
     number: 6,
     title: 'Partikel & Pola Kalimat',

@@ -1,4 +1,4 @@
-import { BookOpen, Grid3X3, Map, Zap } from 'lucide-react';
+import { BookA, BookOpen, Grid3X3, Map, Zap } from 'lucide-react';
 import { AppView } from '../types';
 
 interface TopBarProps {
@@ -8,6 +8,7 @@ interface TopBarProps {
 
 const NAV_ITEMS: { id: AppView; label: string; shortLabel: string; icon: typeof BookOpen }[] = [
   { id: 'learn', label: 'Belajar', shortLabel: 'Belajar', icon: BookOpen },
+  { id: 'vocab', label: 'Kosakata N5', shortLabel: 'Kosakata', icon: BookA },
   { id: 'chart', label: 'Tabel Kana', shortLabel: 'Tabel', icon: Grid3X3 },
   { id: 'path', label: 'Jalur', shortLabel: 'Jalur', icon: Map },
 ];
@@ -78,7 +79,7 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
         aria-label="Navigasi bawah"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[#EAE5DA] bg-[#FFFFFF]/95 backdrop-blur-md md:hidden"
       >
-        <div className="grid h-14 grid-cols-4 items-center">
+        <div className="grid h-14 grid-cols-5 items-center">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;

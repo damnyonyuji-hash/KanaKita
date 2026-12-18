@@ -4,6 +4,7 @@ import {
   getLessonById,
   getLessonsByScriptAndGroup,
 } from './data/kana';
+import { createVocabQuiz } from './data/vocabN5';
 import {
   ActiveDrillConfig,
   AppView,
@@ -14,6 +15,8 @@ import {
   SpeedTypingConfig,
   TimerLimit,
   UserProgress,
+  VocabItem,
+  VocabQuizConfig,
 } from './types';
 import { playCompleteSound, playTapSound } from './utils/audio';
 import {
@@ -32,6 +35,8 @@ import { ChartExplorerView } from './components/ChartExplorerView';
 import { LearningPathView } from './components/LearningPathView';
 import { TestOutView, TestScope, WritingTestScope } from './components/TestOutView';
 import { SpeedTypingSession } from './components/SpeedTypingSession';
+import { VocabHubView } from './components/VocabHubView';
+import { VocabQuizSession } from './components/VocabQuizSession';
 
 interface FinishedDrill {
   config: ActiveDrillConfig;
@@ -45,6 +50,7 @@ export default function App() {
   const [activeDrill, setActiveDrill] = useState<ActiveDrillConfig | null>(null);
   const [finishedDrill, setFinishedDrill] = useState<FinishedDrill | null>(null);
   const [activeSpeedTyping, setActiveSpeedTyping] = useState<SpeedTypingConfig | null>(null);
+  const [activeVocabQuiz, setActiveVocabQuiz] = useState<VocabQuizConfig | null>(null);
 
   useEffect(() => {
     saveProgress(progress);
@@ -187,6 +193,73 @@ export default function App() {
     []
   );
 
+  const handleToggleVocabMastered = useCallback((vocabId: string, mastered: boolean) => {
+    setProgress((prev) => {
+      const next = new Set(prev.masteredVocab || []);
+      if (mastered) {
+        next.add(vocabId);
+      } else {
+        next.delete(vocabId);
+      }
+      return { ...prev, masteredVocab: Array.from(next) };
+    });
+  }, []);
+
+  const handleToggleVocabRomaji = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      showVocabRomaji: !(prev.showVocabRomaji ?? true),
+    }));
+  }, []);
+
+  const handleToggleVocabKanji = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      showVocabKanji: !(prev.showVocabKanji ?? true),
+    }));
+  }, []);
+
+  const handleStartVocabQuiz = useCallback(
+    (title: string, subtitle: string, items: VocabItem[], count = 12) => {
+      playTapSound(progress.soundEnabled);
+      setFinishedDrill(null);
+      setActiveDrill(null);
+      setActiveSpeedTyping(null);
+      setActiveVocabQuiz(createVocabQuiz(title, subtitle, items, count));
+    },
+    [progress.soundEnabled]
+  );
+
+  const handleVocabQuizAnswer = useCallback(
+    (_item: VocabItem, _correct: boolean, xpEarned: number, newStreak: number) => {
+      const today = getTodayKey();
+      setProgress((prev) => ({
+        ...prev,
+        xp: prev.xp + xpEarned,
+        dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + xpEarned : xpEarned,
+        streak: newStreak,
+        bestStreak: Math.max(prev.bestStreak, newStreak),
+        lastPracticeDate: today,
+      }));
+    },
+    []
+  );
+
+  const handleVocabQuizComplete = useCallback((passedIds: string[], bonusXp: number) => {
+    const today = getTodayKey();
+    setProgress((prev) => {
+      const nextMastered = new Set(prev.masteredVocab || []);
+      passedIds.forEach((id) => nextMastered.add(id));
+      return {
+        ...prev,
+        xp: prev.xp + bonusXp,
+        dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + bonusXp : bonusXp,
+        lastPracticeDate: today,
+        masteredVocab: Array.from(nextMastered),
+      };
+    });
+  }, []);
+
   const handleRecordAnswer = useCallback(
     (item: KanaItem, correct: boolean, xpEarned: number, newStreak: number) => {
       const today = getTodayKey();
@@ -274,6 +347,27 @@ export default function App() {
     if (idx === -1 || idx + 1 >= LESSONS.length) return undefined;
     return LESSONS[idx + 1];
   };
+
+  // Distraction-free N5 vocabulary quiz
+  if (activeVocabQuiz) {
+    return (
+      <VocabQuizSession
+        config={activeVocabQuiz}
+        initialXp={progress.xp}
+        initialStreak={progress.streak}
+        soundEnabled={progress.soundEnabled}
+        showKanji={progress.showVocabKanji ?? true}
+        showRomaji={progress.showVocabRomaji ?? true}
+        onToggleSound={handleToggleSound}
+        onAnswer={handleVocabQuizAnswer}
+        onComplete={handleVocabQuizComplete}
+        onExit={() => {
+          playTapSound(progress.soundEnabled);
+          setActiveVocabQuiz(null);
+        }}
+      />
+    );
+  }
 
   // Conveyor-belt speed typing test
   if (activeSpeedTyping) {
@@ -376,6 +470,16 @@ export default function App() {
         />
       )}
 
+      {activeView === 'vocab' && (
+        <VocabHubView
+          progress={progress}
+          onToggleMastered={handleToggleVocabMastered}
+          onToggleRomaji={handleToggleVocabRomaji}
+          onToggleKanji={handleToggleVocabKanji}
+          onStartQuiz={handleStartVocabQuiz}
+        />
+      )}
+
       {activeView === 'chart' && (
         <ChartExplorerView
           progress={progress}
@@ -389,6 +493,11 @@ export default function App() {
           progress={progress}
           onStartLesson={handleStartLesson}
           onOpenTestOut={() => setActiveView('testout')}
+          onOpenVocab={() => {
+            playTapSound(progress.soundEnabled);
+            setActiveView('vocab');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       )}
 

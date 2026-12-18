@@ -93,9 +93,48 @@ export interface UserProgress {
   timerLimit: TimerLimit;
   questionCountPref: 10 | 17 | 25;
   bestKpm: number;
+  masteredVocab: string[];
+  showVocabRomaji: boolean;
+  showVocabKanji: boolean;
 }
 
-export type AppView = 'learn' | 'chart' | 'path' | 'testout';
+export type AppView = 'learn' | 'vocab' | 'chart' | 'path' | 'testout';
+
+export interface VocabCategory {
+  id: string;
+  order: number;
+  title: string;
+  subtitle: string;
+  sampleJp: string;
+}
+
+export interface VocabItem {
+  id: string;
+  categoryId: string;
+  kana: string;
+  kanji?: string;
+  romaji: string;
+  meaning: string;
+  pos: string;
+  exampleJp: string;
+  exampleId: string;
+}
+
+export type VocabQuizMode = 'jp-to-id' | 'id-to-jp' | 'listening';
+
+export interface VocabQuizQuestion {
+  id: string;
+  target: VocabItem;
+  mode: VocabQuizMode;
+  options: VocabItem[];
+}
+
+export interface VocabQuizConfig {
+  title: string;
+  subtitle: string;
+  items: VocabItem[];
+  questions: VocabQuizQuestion[];
+}
 
 export type SpeedTypingScope =
   | 'hiragana-basic'
