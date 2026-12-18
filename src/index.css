@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
+  --font-jp: "Noto Sans JP", "Plus Jakarta Sans", sans-serif;
+
+  --color-canvas: #faf8f3;
+  --color-surface: #ffffff;
+  --color-line: #eae5da;
+  --color-line-strong: #d8d1c2;
+  --color-ink: #1d231f;
+  --color-ink-muted: #5d665f;
+  --color-ink-subtle: #8c928b;
+
+  --color-emerald-brand: #0b733e;
+  --color-emerald-deep: #08582f;
+  --color-emerald-tint: #e8f5ed;
+  --color-emerald-text: #0a6335;
+
+  --color-amber-xp: #a66200;
+  --color-amber-pill: #f59e0b;
+  --color-amber-tint: #fef3dc;
+
+  --color-coral-brand: #d1382d;
+  --color-coral-deep: #a5281f;
+  --color-coral-tint: #fdece9;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
+  .font-jp {
+    font-family: var(--font-jp);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pb-safe-lg {
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Tactile button press physics matching the crisp mobile UI screenshots */
+.btn-tactile {
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08);
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 90ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+}
+
+.btn-primary-tactile {
+  box-shadow: 0 4px 0 #074f2a;
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 90ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease;
+}
+
+.btn-primary-tactile:hover:not(:disabled) {
+  background-color: #096637;
+}
+
+.btn-primary-tactile:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #074f2a;
+}
+
+.btn-correct-tactile {
+  box-shadow: 0 4px 0 #074f2a;
+}
+
+.btn-wrong-tactile {
+  box-shadow: 0 4px 0 #9f261d;
+}
+
+@keyframes sheetSlideUp {
+  0% {
+    transform: translateY(100%);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes cardEnter {
+  0% {
+    transform: translateY(10px) scale(0.985);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes shakeHorizontal {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes popBadge {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rippleBurst {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes particleFly {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, -40px)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes soundPulse {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-card-enter {
+  animation: cardEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-shake {
+  animation: shakeHorizontal 300ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.animate-pop {
+  animation: popBadge 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ripple {
+  animation: rippleBurst 420ms ease-out forwards;
+}
+
+.animate-particle {
+  animation: particleFly 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-card-enter,
+  .animate-shake,
+  .animate-pop,
+  .animate-ripple,
+  .animate-particle {
+    animation: none !important;
+  }
+}

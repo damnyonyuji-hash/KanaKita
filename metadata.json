@@ -1,0 +1,6 @@
+{
+  "name": "KanaKita",
+  "description": "Tempat belajar bahasa Jepang bertahap mulai dari Hiragana dan Katakana dengan latihan cepat, suara pelafalan, tabel kana interaktif, dan tes langsung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
