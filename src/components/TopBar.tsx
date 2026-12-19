@@ -72,14 +72,12 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
             </button>
           </div>
         </div>
-      </header>
 
-      {/* Mobile thumb-zone bottom navigation with safe area inset */}
-      <nav
-        aria-label="Navigasi bawah"
-        className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[#EAE5DA] bg-[#FFFFFF]/95 backdrop-blur-md md:hidden"
-      >
-        <div className="grid h-14 grid-cols-5 items-center">
+        {/* Mobile navigation row inside sticky header so floating bottom badges never cover tabs */}
+        <nav
+          aria-label="Navigasi seluler"
+          className="grid h-12 grid-cols-5 items-center border-t border-[#EAE5DA] bg-white/95 md:hidden"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
@@ -88,27 +86,39 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
                   isActive ? 'text-[#0B733E]' : 'text-[#7A827C]'
                 }`}
               >
-                <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.4 : 1.9} />
+                <Icon className="h-[17px] w-[17px]" strokeWidth={isActive ? 2.4 : 1.9} />
                 <span className="whitespace-nowrap">{item.shortLabel}</span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
+                  />
+                )}
               </button>
             );
           })}
           <button
             type="button"
             onClick={() => onNavigate('testout')}
-            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
               activeView === 'testout' ? 'text-[#0B733E]' : 'text-[#7A827C]'
             }`}
           >
-            <Zap className="h-[19px] w-[19px]" strokeWidth={activeView === 'testout' ? 2.4 : 1.9} />
+            <Zap className="h-[17px] w-[17px]" strokeWidth={activeView === 'testout' ? 2.4 : 1.9} />
             <span className="whitespace-nowrap">Tes</span>
+            {activeView === 'testout' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
+              />
+            )}
           </button>
-        </div>
-      </nav>
+        </nav>
+      </header>
     </>
   );
 }

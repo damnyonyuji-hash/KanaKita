@@ -135,7 +135,7 @@ export function VocabHubView({
     const catMasteredCount = baseItems.filter((v) => masteredSet.has(v.id)).length;
 
     return (
-      <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-8 lg:px-8 lg:pb-14">
+      <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-8 lg:px-8 lg:pb-24">
         {/* Header bar */}
         <div className="flex flex-col gap-3 border-b border-[#EAE5DA] pb-4">
           <button
@@ -558,7 +558,7 @@ export function VocabHubView({
 
   // Main N5 Vocabulary Categories Hub
   return (
-    <main className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-14">
+    <main className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
       <div className="flex flex-col gap-4 border-b border-[#EAE5DA] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#1D231F] sm:text-3xl">

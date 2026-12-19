@@ -211,7 +211,7 @@ export function ChartExplorerView({
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-3.5 pb-28 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-16">
+    <main className="mx-auto w-full max-w-6xl px-3.5 pb-28 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
       <div className="flex flex-col gap-4 border-b border-[#EAE5DA] pb-4 lg:flex-row lg:items-end lg:justify-between lg:pb-5">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#1D231F] sm:text-3xl">

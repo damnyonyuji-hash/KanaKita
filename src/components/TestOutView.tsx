@@ -123,7 +123,7 @@ export function TestOutView({
   const [hideWritingGuide, setHideWritingGuide] = useState(false);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-14">
+    <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
       <div className="border-b border-[#EAE5DA] pb-4 sm:pb-5">
         <h1 className="text-xl font-extrabold tracking-tight text-[#1D231F] sm:text-3xl">
           Tes &amp; Tantangan Cepat

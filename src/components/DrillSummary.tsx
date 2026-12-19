@@ -45,7 +45,7 @@ export function DrillSummary({
   const missedItems = Array.from(missedMap.values());
 
   return (
-    <div className="min-h-dvh bg-[#FAF8F3] px-3.5 py-6 sm:px-6 sm:py-16">
+    <div className="pb-safe-badge min-h-dvh bg-[#FAF8F3] px-3.5 pt-6 sm:px-6 sm:pt-16">
       <div className="animate-card-enter mx-auto max-w-lg">
         <div className="rounded-[24px] border border-[#EAE5DA] bg-white px-4 py-6 text-center sm:rounded-[28px] sm:px-8 sm:py-8">
           <div

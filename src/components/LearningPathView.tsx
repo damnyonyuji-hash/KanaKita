@@ -65,7 +65,7 @@ export function LearningPathView({
   const vocabPercent = Math.round((vocabMastered / Math.max(vocabTotal, 1)) * 100);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-14">
+    <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
       <div className="flex flex-col gap-2 border-b border-[#EAE5DA] pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:pb-5">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#1D231F] sm:text-3xl">

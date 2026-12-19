@@ -439,7 +439,7 @@ export function DrillSession({
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pb-8 sm:pt-7">
+        <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-4 sm:px-6 sm:pt-7">
           <div
             key={currentIntroItem.id}
             className="animate-card-enter flex flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:flex-none sm:rounded-[28px] sm:px-8 sm:py-10"
@@ -508,7 +508,7 @@ export function DrillSession({
             </div>
           </div>
 
-          <div className="pb-safe mt-5 flex items-center gap-2.5 sm:mt-6">
+          <div className="mt-5 flex items-center gap-2.5 sm:mt-6">
             {introIndex > 0 && (
               <button
                 type="button"
@@ -694,7 +694,7 @@ export function DrillSession({
       </header>
 
       {/* Centered drill stage */}
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-3.5 sm:px-6 sm:pb-8 sm:pt-7">
+      <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-3.5 sm:px-6 sm:pt-7">
         {/* Prompt Card (Screenshot 2 & 3 white rounded-3xl stage) */}
         <div
           key={currentQuestion.id}
@@ -848,11 +848,11 @@ export function DrillSession({
 
         {/* 2x2 Tactile Answer Grid (hidden in writing mode) */}
         {isWriting ? (
-          <div className={answered ? 'h-56 sm:h-48' : 'h-4'} aria-hidden="true" />
+          <div className={answered ? 'h-72 sm:h-64' : 'h-4'} aria-hidden="true" />
         ) : (
         <div
           className={`mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 ${
-            answered ? 'pb-56 sm:pb-48' : 'pb-safe'
+            answered ? 'pb-72 sm:pb-64' : ''
           }`}
         >
           {currentQuestion.options.map((option, idx) => {

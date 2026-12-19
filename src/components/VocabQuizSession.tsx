@@ -280,7 +280,7 @@ export function VocabQuizSession({
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pt-7">
+        <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-4 sm:px-6 sm:pt-7">
           <div
             key={currentIntro.id}
             className="animate-card-enter flex flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:flex-none sm:rounded-[28px] sm:px-8 sm:py-9"
@@ -341,7 +341,7 @@ export function VocabQuizSession({
             </button>
           </div>
 
-          <div className="pb-safe mt-5 flex items-center gap-2.5 sm:mt-6">
+          <div className="mt-5 flex items-center gap-2.5 sm:mt-6">
             {introIndex > 0 && (
               <button
                 type="button"
@@ -378,7 +378,7 @@ export function VocabQuizSession({
     const missed = results.filter((r) => !r.correct).map((r) => r.q.target);
 
     return (
-      <div className="min-h-dvh bg-[#FAF8F3] px-3.5 py-6 sm:px-6 sm:py-14">
+      <div className="pb-safe-badge min-h-dvh bg-[#FAF8F3] px-3.5 pt-6 sm:px-6 sm:pt-14">
         <div className="animate-card-enter mx-auto max-w-lg rounded-[26px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:px-8">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E8F5ED] text-[#0B733E]">
             <CheckCircle2 className="h-8 w-8" />
@@ -538,7 +538,7 @@ export function VocabQuizSession({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pb-6 pt-4 sm:px-6 sm:pt-7">
+      <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-4 sm:px-6 sm:pt-7">
         <div
           key={current.id}
           className="animate-card-enter relative flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:min-h-[260px] sm:flex-none sm:rounded-[28px]"
@@ -682,7 +682,7 @@ export function VocabQuizSession({
 
         <div
           className={`mt-4 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3.5 ${
-            answered ? 'pb-56 sm:pb-48' : 'pb-safe'
+            answered ? 'pb-72 sm:pb-64' : ''
           }`}
         >
           {current.options.map((opt, idx) => {

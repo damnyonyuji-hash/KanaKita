@@ -87,7 +87,7 @@ export function LessonHubView({
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-4 sm:px-6 sm:pt-10 lg:px-8 lg:pb-12">
+    <main className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-4 sm:px-6 sm:pt-10 lg:px-8 lg:pb-24">
       {/* Clean top workspace strip: script toggle + quiet progress summary */}
       <div className="mb-5 flex flex-col gap-3 border-b border-[#EAE5DA] pb-3.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-4 lg:mb-8">
         <div

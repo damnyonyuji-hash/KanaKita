@@ -358,7 +358,7 @@ export function SpeedTypingSession({
     const bonusXp = isNewRecord ? 25 : correctCount >= 10 ? 10 : 0;
 
     return (
-      <div className="min-h-dvh bg-[#FAF8F3] px-3.5 py-6 sm:px-6 sm:py-14">
+      <div className="pb-safe-badge min-h-dvh bg-[#FAF8F3] px-3.5 pt-6 sm:px-6 sm:pt-14">
         <div className="animate-card-enter mx-auto max-w-lg">
           <div className="rounded-[24px] border border-[#EAE5DA] bg-white px-4 py-6 text-center sm:rounded-[28px] sm:px-8 sm:py-8">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E8F5ED] text-[#0B733E] sm:h-16 sm:w-16">
@@ -593,7 +593,7 @@ export function SpeedTypingSession({
       </header>
 
       {/* Main conveyor stage + typing box kept compact for mobile keyboards */}
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col px-4 pb-8 pt-4 sm:pt-7">
+      <main className="pb-safe-badge mx-auto flex w-full max-w-xl flex-1 flex-col px-4 pt-4 sm:pt-7">
         {/* Horizontal Conveyor Card (faithful to screenshot!) */}
         <div
           onClick={() => {
