@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -20,6 +20,7 @@ import {
   playWrongSound,
   speakJapanese,
 } from '../utils/audio';
+import { evaluateVocabTyping } from '../utils/romaji';
 
 interface VocabQuizSessionProps {
   config: VocabQuizConfig;
@@ -63,6 +64,8 @@ export function VocabQuizSession({
   const [lastXp, setLastXp] = useState(0);
   const [praise, setPraise] = useState(PRAISE_CORRECT[0]);
   const [finished, setFinished] = useState(false);
+  const [typedInput, setTypedInput] = useState('');
+  const typingInputRef = useRef<HTMLInputElement | null>(null);
 
   const current = config.questions[index];
   const answered = selectedId !== null;
@@ -100,6 +103,11 @@ export function VocabQuizSession({
     if (inIntro || !current || finished) return;
     setShowHint(false);
     setEliminatedIds([]);
+    setTypedInput('');
+    if (current.mode === 'typing') {
+      const f = window.setTimeout(() => typingInputRef.current?.focus(), 120);
+      return () => window.clearTimeout(f);
+    }
     if (current.mode === 'listening' || current.mode === 'jp-to-id') {
       const t = window.setTimeout(() => {
         speakJapanese(current.target.kana, { enabled: soundEnabled });
@@ -183,6 +191,9 @@ export function VocabQuizSession({
         return;
       }
       if (!answered) {
+        if (current?.mode === 'typing') {
+          return;
+        }
         const d = Number(e.key);
         const opt = current?.options[d - 1];
         if (d >= 1 && d <= 4 && opt && !eliminatedIds.includes(opt.id)) {
@@ -459,12 +470,17 @@ export function VocabQuizSession({
 
   const isListening = current.mode === 'listening';
   const isIdToJp = current.mode === 'id-to-jp';
-  const modeLabel = isListening
+  const isTyping = current.mode === 'typing';
+  const modeLabel = isTyping
+    ? 'MENGETIK'
+    : isListening
     ? 'MENDENGAR'
     : isIdToJp
     ? 'BAHASA JEPANG'
     : 'ARTI KATA';
-  const promptChip = isListening
+  const promptChip = isTyping
+    ? 'Ketik bahasa Jepangnya (romaji / kana)'
+    : isListening
     ? 'Dengar dan pilih artinya'
     : isIdToJp
     ? 'Pilih bahasa Jepangnya'
@@ -578,7 +594,7 @@ export function VocabQuizSession({
                 <Volume2 className="h-8 w-8" />
               </button>
             </div>
-          ) : isIdToJp ? (
+          ) : isIdToJp || isTyping ? (
             <div className="my-6">
               <p className="text-2xl font-extrabold text-[#1D231F] sm:text-4xl">
                 {current.target.meaning}
@@ -629,7 +645,7 @@ export function VocabQuizSession({
                   </span>
                 </p>
               )}
-              {isIdToJp && (
+              {(isIdToJp || isTyping) && (
                 <p className="mt-1">
                   Awalan bunyi:{' '}
                   <span className="font-bold text-[#8A5200]">
@@ -637,7 +653,7 @@ export function VocabQuizSession({
                   </span>
                 </p>
               )}
-              {!isListening && !isIdToJp && (
+              {!isListening && !isIdToJp && !isTyping && (
                 <p className="mt-1">
                   Awalan arti:{' '}
                   <span className="font-bold text-[#8A5200]">
@@ -653,7 +669,7 @@ export function VocabQuizSession({
                   )}
                 </p>
               )}
-              {!isIdToJp && (
+              {!isIdToJp && !isTyping && (
                 <button
                   type="button"
                   onClick={() =>
@@ -665,7 +681,7 @@ export function VocabQuizSession({
                   <span className="font-jp">{current.target.exampleJp}</span>
                 </button>
               )}
-              {eliminatedIds.length === 0 && (
+              {!isTyping && eliminatedIds.length === 0 && (
                 <div className="mt-2">
                   <button
                     type="button"
@@ -680,6 +696,53 @@ export function VocabQuizSession({
           )}
         </div>
 
+        {isTyping ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (answered) {
+                handleNext();
+                return;
+              }
+              if (!typedInput.trim()) return;
+              const ok = evaluateVocabTyping(typedInput, current.target);
+              submitOption(ok ? current.target.id : '__TYPING_MISS__');
+            }}
+            className={`mt-4 flex flex-col gap-3 sm:mt-6 ${
+              answered ? 'pb-72 sm:pb-64' : ''
+            }`}
+          >
+            <input
+              ref={typingInputRef}
+              type="text"
+              value={typedInput}
+              disabled={answered}
+              onChange={(e) => setTypedInput(e.target.value)}
+              placeholder="Ketik romaji atau kana (mis. taberu)..."
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              className={`w-full rounded-2xl border-2 px-4 py-4 text-center text-lg font-bold tracking-wide transition-colors focus:outline-none sm:text-xl ${
+                answered
+                  ? isCorrect
+                    ? 'border-[#0B733E] bg-[#E8F5ED] text-[#08582F]'
+                    : 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
+                  : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:text-[#9BA29C] focus:border-[#0B733E]'
+              }`}
+            />
+            {!answered && (
+              <button
+                type="submit"
+                disabled={!typedInput.trim()}
+                className="btn-primary-tactile w-full rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+              >
+                Cek jawaban
+              </button>
+            )}
+          </form>
+        ) : (
         <div
           className={`mt-4 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3.5 ${
             answered ? 'pb-72 sm:pb-64' : ''
@@ -737,6 +800,7 @@ export function VocabQuizSession({
             );
           })}
         </div>
+        )}
       </main>
 
       {answered && (

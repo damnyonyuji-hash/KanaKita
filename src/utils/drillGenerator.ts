@@ -9,12 +9,34 @@ import {
   ActiveDrillConfig,
   DrillMode,
   DrillQuestion,
+  KanaDeliveryMode,
   KanaGroup,
   KanaItem,
   KanaScript,
   LessonDef,
   TimerLimit,
 } from '../types';
+
+const DEFAULT_KANA_DELIVERY: KanaDeliveryMode[] = [
+  'choice',
+  'listening',
+  'typing',
+  'writing',
+];
+
+function resolveDrillModes(deliveryModes?: KanaDeliveryMode[]): DrillMode[] {
+  const chosen =
+    deliveryModes && deliveryModes.length > 0
+      ? deliveryModes
+      : DEFAULT_KANA_DELIVERY;
+  const result: DrillMode[] = [];
+  if (chosen.includes('choice')) result.push('reading');
+  if (chosen.includes('listening')) result.push('listening');
+  if (chosen.includes('typing')) result.push('typing');
+  if (chosen.includes('writing')) result.push('writing');
+  if (chosen.includes('choice')) result.push('reverse');
+  return result.length > 0 ? result : ['reading', 'reverse'];
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -100,7 +122,8 @@ export function createLessonDrill(
   lesson: LessonDef,
   questionCount: number,
   timerLimit: TimerLimit,
-  masteredRows: Record<string, boolean>
+  masteredRows: Record<string, boolean>,
+  deliveryModes?: KanaDeliveryMode[]
 ): ActiveDrillConfig {
   const rowChars = getKanaByRow(lesson.script, lesson.rowId);
 
@@ -114,16 +137,8 @@ export function createLessonDrill(
   const pool = [...rowChars, ...reviewCandidates];
   const questions: DrillQuestion[] = [];
 
-  // Build balanced sequence: mix reading, listening, reverse, and writing/tracing
-  const modesPattern: DrillMode[] = [
-    'reading',
-    'listening',
-    'writing',
-    'reading',
-    'reverse',
-    'listening',
-    'writing',
-  ];
+  // Build sequence strictly from the user's selected delivery modes
+  const modesPattern = resolveDrillModes(deliveryModes);
 
   // Ensure every single character in today's lesson appears at least twice
   const targetQueue: { item: KanaItem; isReview: boolean }[] = [];
@@ -159,7 +174,7 @@ export function createLessonDrill(
   const ordered = [...head, ...tail];
 
   ordered.forEach((entry, idx) => {
-    const mode = idx === 0 ? 'reading' : modesPattern[idx % modesPattern.length];
+    const mode = modesPattern[idx % modesPattern.length];
     questions.push(makeQuestion(entry.item, mode, pool, idx, entry.isReview));
   });
 
@@ -182,13 +197,14 @@ export function createCustomRowDrill(
   script: KanaScript,
   rowIds: string[],
   questionCount: number,
-  timerLimit: TimerLimit
+  timerLimit: TimerLimit,
+  deliveryModes?: KanaDeliveryMode[]
 ): ActiveDrillConfig {
   const uniqueRows = Array.from(new Set(rowIds));
   const targetChars = uniqueRows.flatMap((rid) => getKanaByRow(script, rid));
   const shuffled = shuffle(targetChars);
   const questions: DrillQuestion[] = [];
-  const modes: DrillMode[] = ['reading', 'listening', 'writing', 'reverse'];
+  const modes = resolveDrillModes(deliveryModes);
 
   for (let i = 0; i < questionCount; i++) {
     const item = shuffled[i % shuffled.length];
@@ -215,7 +231,8 @@ export function createCustomRowDrill(
 
 export function createTestOutDrill(
   scope: 'hiragana-basic' | 'katakana-basic' | 'hiragana-all' | 'katakana-all' | 'mixed',
-  timerLimit: TimerLimit
+  timerLimit: TimerLimit,
+  deliveryModes?: KanaDeliveryMode[]
 ): ActiveDrillConfig {
   let pool: KanaItem[] = [];
   let title = '';
@@ -259,7 +276,7 @@ export function createTestOutDrill(
   }
 
   const picked = shuffle(pool).slice(0, 20);
-  const modes: DrillMode[] = ['reading', 'listening', 'reverse', 'reading', 'listening'];
+  const modes = resolveDrillModes(deliveryModes);
   const questions = picked.map((item, idx) =>
     makeQuestion(item, modes[idx % modes.length], pool, idx, false)
   );
@@ -279,12 +296,13 @@ export function createTestOutDrill(
 
 export function createRetryDrill(
   missedItems: KanaItem[],
-  timerLimit: TimerLimit
+  timerLimit: TimerLimit,
+  deliveryModes?: KanaDeliveryMode[]
 ): ActiveDrillConfig {
   const uniqueMap = new Map<string, KanaItem>();
   missedItems.forEach((item) => uniqueMap.set(item.id, item));
   const unique = Array.from(uniqueMap.values());
-  const modes: DrillMode[] = ['reading', 'listening'];
+  const modes = resolveDrillModes(deliveryModes);
 
   const questions: DrillQuestion[] = [];
   unique.forEach((item, idx) => {

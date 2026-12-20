@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { ArrowRight, Clock, Eye, EyeOff, Keyboard, PenTool, Trophy, Volume2 } from 'lucide-react';
 import {
+  KanaDeliveryMode,
   SpeedTypingConfig,
   SpeedTypingDuration,
   SpeedTypingScope,
   TimerLimit,
 } from '../types';
 import { playTapSound } from '../utils/audio';
+import { KANA_MODE_OPTIONS, ModeSelector } from './ModeSelector';
 
 export type TestScope =
   | 'hiragana-basic'
@@ -25,6 +27,8 @@ interface TestOutViewProps {
   timerLimit: TimerLimit;
   soundEnabled: boolean;
   bestKpm: number;
+  kanaDeliveryModes: KanaDeliveryMode[];
+  onToggleKanaMode: (mode: KanaDeliveryMode) => void;
   onSelectTimer: (limit: TimerLimit) => void;
   onStartTest: (scope: TestScope) => void;
   onStartSpeedTyping: (config: SpeedTypingConfig) => void;
@@ -111,6 +115,8 @@ export function TestOutView({
   timerLimit,
   soundEnabled,
   bestKpm,
+  kanaDeliveryModes,
+  onToggleKanaMode,
   onSelectTimer,
   onStartTest,
   onStartSpeedTyping,
@@ -325,10 +331,10 @@ export function TestOutView({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-extrabold text-[#1D231F]">
-              Tes Pilihan Ganda
+              Tes Gabungan &amp; Pilihan Ganda
             </h2>
             <p className="mt-0.5 text-xs text-[#5D665F]">
-              Skor 80% atau lebih otomatis menandai baris dikuasai di tabel kana.
+              Pilih cara penyampaian di bawah. Skor 80%+ otomatis menandai baris dikuasai di tabel kana.
             </p>
           </div>
 
@@ -358,6 +364,16 @@ export function TestOutView({
               ))}
             </div>
           </div>
+        </div>
+
+        <div className="mt-4">
+          <ModeSelector
+            options={KANA_MODE_OPTIONS}
+            selected={kanaDeliveryModes}
+            onToggle={onToggleKanaMode}
+            soundEnabled={soundEnabled}
+            label="Cara penyampaian tes gabungan"
+          />
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">

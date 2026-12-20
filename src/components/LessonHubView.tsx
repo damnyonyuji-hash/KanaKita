@@ -10,6 +10,7 @@ import {
   getLessonsByScriptAndGroup,
 } from '../data/kana';
 import {
+  KanaDeliveryMode,
   KanaItem,
   KanaScript,
   LessonDef,
@@ -19,6 +20,7 @@ import {
 import { playTapSound, speakJapanese } from '../utils/audio';
 import { KanaChartGrid } from './KanaChartGrid';
 import { WritingPracticeModal } from './WritingPracticeModal';
+import { KANA_MODE_OPTIONS, ModeSelector } from './ModeSelector';
 
 interface LessonHubViewProps {
   progress: UserProgress;
@@ -27,6 +29,7 @@ interface LessonHubViewProps {
   onCycleQuestionCount: () => void;
   onCycleTimerLimit: () => void;
   onToggleSound: () => void;
+  onToggleKanaMode: (mode: KanaDeliveryMode) => void;
   onStartLesson: (lesson: LessonDef) => void;
   onOpenTestOut: () => void;
   onOpenFullChart: () => void;
@@ -45,6 +48,7 @@ export function LessonHubView({
   onCycleQuestionCount,
   onCycleTimerLimit,
   onToggleSound,
+  onToggleKanaMode,
   onStartLesson,
   onOpenTestOut,
   onOpenFullChart,
@@ -337,12 +341,20 @@ export function LessonHubView({
               />
             </div>
 
-            {/* Test-out link + big emerald Start CTA */}
-            <div className="mt-6 flex flex-col items-center gap-3.5 sm:mt-7 sm:gap-4">
+            {/* Delivery mode picker + test-out link + big emerald Start CTA */}
+            <div className="mt-5 flex flex-col items-stretch gap-3.5 sm:mt-6 sm:gap-4">
+              <ModeSelector
+                options={KANA_MODE_OPTIONS}
+                selected={progress.kanaDeliveryModes}
+                onToggle={onToggleKanaMode}
+                soundEnabled={progress.soundEnabled}
+                label="Cara penyampaian materi & latihan"
+              />
+
               <button
                 type="button"
                 onClick={onOpenTestOut}
-                className="text-center text-xs font-semibold text-[#0B733E] underline decoration-[#0B733E]/60 underline-offset-4 transition-colors hover:text-[#08582F] sm:text-sm"
+                className="self-center text-center text-xs font-semibold text-[#0B733E] underline decoration-[#0B733E]/60 underline-offset-4 transition-colors hover:text-[#08582F] sm:text-sm"
               >
                 Sudah hafal {currentScript}? Ikut tes langsung
               </button>
@@ -355,7 +367,7 @@ export function LessonHubView({
                 Mulai belajar
               </button>
               <p className="text-center text-[11px] text-[#7A827C]">
-                Dimulai dari pengenalan huruf &amp; cara mengingat, lalu latihan dengan petunjuk.
+                Dimulai dari pengenalan huruf &amp; cara mengingat, lalu latihan sesuai opsi yang dipilih.
               </p>
             </div>
           </div>

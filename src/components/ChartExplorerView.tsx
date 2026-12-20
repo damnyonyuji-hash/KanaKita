@@ -8,14 +8,16 @@ import {
   getKanaByRow,
   getRowOrderForGroup,
 } from '../data/kana';
-import { KanaGroup, KanaItem, KanaScript, UserProgress } from '../types';
+import { KanaDeliveryMode, KanaGroup, KanaItem, KanaScript, UserProgress } from '../types';
 import { playTapSound, speakJapanese } from '../utils/audio';
 import { getRowAccuracy } from '../utils/storage';
 import { WritingPracticeModal } from './WritingPracticeModal';
+import { KANA_MODE_OPTIONS, ModeSelector } from './ModeSelector';
 
 interface ChartExplorerViewProps {
   progress: UserProgress;
   onSelectScript: (script: KanaScript) => void;
+  onToggleKanaMode: (mode: KanaDeliveryMode) => void;
   onStartCustomDrill: (script: KanaScript, rowIds: string[]) => void;
 }
 
@@ -28,6 +30,7 @@ const GROUPS: { id: KanaGroup; label: string; count: string }[] = [
 export function ChartExplorerView({
   progress,
   onSelectScript,
+  onToggleKanaMode,
   onStartCustomDrill,
 }: ChartExplorerViewProps) {
   const [group, setGroup] = useState<KanaGroup>('basic');
@@ -311,6 +314,16 @@ export function ChartExplorerView({
           <Play className="h-4 w-4 fill-current" />
           Latih pilihan ({selectedCharCount} huruf)
         </button>
+      </div>
+
+      <div className="mt-3.5 max-w-xl">
+        <ModeSelector
+          options={KANA_MODE_OPTIONS}
+          selected={progress.kanaDeliveryModes}
+          onToggle={onToggleKanaMode}
+          soundEnabled={progress.soundEnabled}
+          label="Cara penyampaian latihan pilihan"
+        />
       </div>
 
       {/* Main layout: rows table on left, sticky inspector on desktop */}

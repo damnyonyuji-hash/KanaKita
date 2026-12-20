@@ -28,6 +28,8 @@ export function getDefaultProgress(): UserProgress {
     masteredVocab: [],
     showVocabRomaji: true,
     showVocabKanji: true,
+    kanaDeliveryModes: ['choice', 'listening', 'typing', 'writing'],
+    vocabDeliveryModes: ['choice', 'listening', 'typing'],
   };
 }
 
@@ -52,6 +54,14 @@ export function loadProgress(): UserProgress {
       masteredVocab: Array.isArray(parsed.masteredVocab)
         ? parsed.masteredVocab
         : [],
+      kanaDeliveryModes:
+        Array.isArray(parsed.kanaDeliveryModes) && parsed.kanaDeliveryModes.length > 0
+          ? parsed.kanaDeliveryModes
+          : defaults.kanaDeliveryModes,
+      vocabDeliveryModes:
+        Array.isArray(parsed.vocabDeliveryModes) && parsed.vocabDeliveryModes.length > 0
+          ? parsed.vocabDeliveryModes
+          : defaults.vocabDeliveryModes,
       charStats: parsed.charStats ?? {},
     };
   } catch {

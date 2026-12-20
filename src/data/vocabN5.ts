@@ -1,5 +1,6 @@
 import {
   VocabCategory,
+  VocabDeliveryMode,
   VocabItem,
   VocabQuizConfig,
   VocabQuizMode,
@@ -42,15 +43,29 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+function resolveVocabModes(deliveryModes?: VocabDeliveryMode[]): VocabQuizMode[] {
+  const chosen =
+    deliveryModes && deliveryModes.length > 0
+      ? deliveryModes
+      : (['choice', 'listening', 'typing'] as VocabDeliveryMode[]);
+  const modes: VocabQuizMode[] = [];
+  if (chosen.includes('choice')) modes.push('jp-to-id');
+  if (chosen.includes('listening')) modes.push('listening');
+  if (chosen.includes('typing')) modes.push('typing');
+  if (chosen.includes('choice')) modes.push('id-to-jp');
+  return modes.length > 0 ? modes : ['jp-to-id', 'id-to-jp'];
+}
+
 export function createVocabQuiz(
   title: string,
   subtitle: string,
   items: VocabItem[],
-  questionCount = 12
+  questionCount = 12,
+  deliveryModes?: VocabDeliveryMode[]
 ): VocabQuizConfig {
   const source = items.length >= 4 ? items : ALL_VOCAB_N5;
   const picked = shuffle(source).slice(0, Math.min(questionCount, source.length));
-  const modes: VocabQuizMode[] = ['jp-to-id', 'listening', 'id-to-jp', 'jp-to-id'];
+  const modes = resolveVocabModes(deliveryModes);
 
   const questions: VocabQuizQuestion[] = picked.map((target, idx) => {
     const distractors: VocabItem[] = [];

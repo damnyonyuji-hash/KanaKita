@@ -20,14 +20,16 @@ import {
   getCategoryById,
   getVocabByCategory,
 } from '../data/vocabN5';
-import { UserProgress, VocabItem } from '../types';
+import { UserProgress, VocabDeliveryMode, VocabItem } from '../types';
 import { playCorrectSound, playTapSound, speakJapanese } from '../utils/audio';
+import { ModeSelector, VOCAB_MODE_OPTIONS } from './ModeSelector';
 
 interface VocabHubViewProps {
   progress: UserProgress;
   onToggleMastered: (vocabId: string, mastered: boolean) => void;
   onToggleRomaji: () => void;
   onToggleKanji: () => void;
+  onToggleVocabMode: (mode: VocabDeliveryMode) => void;
   onStartQuiz: (title: string, subtitle: string, items: VocabItem[], count?: number) => void;
 }
 
@@ -36,6 +38,7 @@ export function VocabHubView({
   onToggleMastered,
   onToggleRomaji,
   onToggleKanji,
+  onToggleVocabMode,
   onStartQuiz,
 }: VocabHubViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
@@ -180,6 +183,18 @@ export function VocabHubView({
               </button>
             )}
           </div>
+
+          {baseItems.length >= 4 && (
+            <div className="mt-1">
+              <ModeSelector
+                options={VOCAB_MODE_OPTIONS}
+                selected={progress.vocabDeliveryModes}
+                onToggle={onToggleVocabMode}
+                soundEnabled={progress.soundEnabled}
+                label="Cara penyampaian kuis"
+              />
+            </div>
+          )}
 
           {/* Controls row: View mode + filter + display toggles */}
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2.5">
@@ -623,6 +638,16 @@ export function VocabHubView({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="mt-4">
+        <ModeSelector
+          options={VOCAB_MODE_OPTIONS}
+          selected={progress.vocabDeliveryModes}
+          onToggle={onToggleVocabMode}
+          soundEnabled={progress.soundEnabled}
+          label="Cara penyampaian kuis kosakata"
+        />
       </div>
 
       {/* 12 Thematic Categories Grid */}

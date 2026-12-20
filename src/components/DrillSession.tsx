@@ -24,6 +24,7 @@ import {
   speakJapanese,
 } from '../utils/audio';
 import { KanaTracingPad, TraceResult } from './KanaTracingPad';
+import { evaluateTypingInput } from '../utils/romaji';
 
 interface DrillSessionProps {
   config: ActiveDrillConfig;
@@ -82,10 +83,12 @@ export function DrillSession({
   const [burstKey, setBurstKey] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number>(config.timerLimit);
   const [writingScore, setWritingScore] = useState<number | null>(null);
+  const [typedInput, setTypedInput] = useState('');
 
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
   const retryQueuedRef = useRef<Set<string>>(new Set());
+  const typingInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentQuestion = queue[currentIndex];
   const answered = selectedId !== null;
@@ -147,7 +150,15 @@ export function DrillSession({
     setRevealClue(false);
     setEliminatedIds([]);
     setWritingScore(null);
+    setTypedInput('');
     setTimeLeft(config.timerLimit);
+
+    if (currentQuestion.mode === 'typing') {
+      const focusTimer = window.setTimeout(() => {
+        typingInputRef.current?.focus();
+      }, 120);
+      return () => window.clearTimeout(focusTimer);
+    }
 
     if (
       currentQuestion.mode === 'listening' ||
@@ -336,6 +347,9 @@ export function DrillSession({
         return;
       }
       if (!answered) {
+        if (currentQuestion?.mode === 'typing') {
+          return;
+        }
         const digit = Number(e.key);
         const opt = currentQuestion?.options[digit - 1];
         if (digit >= 1 && digit <= 4 && opt && !eliminatedIds.includes(opt.id)) {
@@ -539,9 +553,12 @@ export function DrillSession({
 
   const isListening = currentQuestion.mode === 'listening';
   const isReverse = currentQuestion.mode === 'reverse';
+  const isTyping = currentQuestion.mode === 'typing';
   const isWriting = currentQuestion.mode === 'writing';
   const modeLabel = isWriting
     ? 'MENULIS'
+    : isTyping
+    ? 'MENGETIK'
     : isListening
     ? 'MENDENGAR'
     : isReverse
@@ -552,6 +569,8 @@ export function DrillSession({
     ? currentQuestion.hideGuide
       ? 'Tulis huruf dari ingatan'
       : 'Ikuti garis hurufnya'
+    : isTyping
+    ? 'Ketik bacaan romaji huruf ini'
     : isListening
     ? 'Dengar dan pilih hurufnya'
     : isReverse
@@ -819,7 +838,7 @@ export function DrillSession({
               )}
               {!isWriting && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {eliminatedIds.length === 0 && (
+                  {!isTyping && eliminatedIds.length === 0 && (
                     <button
                       type="button"
                       onClick={handleEliminateTwo}
@@ -846,9 +865,57 @@ export function DrillSession({
           )}
         </div>
 
-        {/* 2x2 Tactile Answer Grid (hidden in writing mode) */}
+        {/* Tactile Answer Area: Writing Canvas, Typing Input, or 2x2 Choice Grid */}
         {isWriting ? (
           <div className={answered ? 'h-72 sm:h-64' : 'h-4'} aria-hidden="true" />
+        ) : isTyping ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (answered) {
+                handleNext();
+                return;
+              }
+              if (!typedInput.trim()) return;
+              const match = evaluateTypingInput(typedInput, currentQuestion.target);
+              submitAnswer(
+                match === 'exact' ? currentQuestion.target.id : '__TYPING_MISS__'
+              );
+            }}
+            className={`mt-4 flex flex-col gap-3 sm:mt-6 ${
+              answered ? 'pb-72 sm:pb-64' : ''
+            }`}
+          >
+            <input
+              ref={typingInputRef}
+              type="text"
+              value={typedInput}
+              disabled={answered}
+              onChange={(e) => setTypedInput(e.target.value)}
+              placeholder="Ketik romaji (mis. ka, shi, tsu)..."
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              className={`w-full rounded-2xl border-2 px-4 py-4 text-center text-xl font-bold tracking-wide transition-colors focus:outline-none sm:text-2xl ${
+                answered
+                  ? isCorrect
+                    ? 'border-[#0B733E] bg-[#E8F5ED] text-[#08582F]'
+                    : 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
+                  : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:text-[#9BA29C] focus:border-[#0B733E]'
+              }`}
+            />
+            {!answered && (
+              <button
+                type="submit"
+                disabled={!typedInput.trim()}
+                className="btn-primary-tactile w-full rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+              >
+                Cek jawaban
+              </button>
+            )}
+          </form>
         ) : (
         <div
           className={`mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 ${

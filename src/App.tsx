@@ -9,12 +9,14 @@ import {
   ActiveDrillConfig,
   AppView,
   DrillAnswerRecord,
+  KanaDeliveryMode,
   KanaItem,
   KanaScript,
   LessonDef,
   SpeedTypingConfig,
   TimerLimit,
   UserProgress,
+  VocabDeliveryMode,
   VocabItem,
   VocabQuizConfig,
 } from './types';
@@ -109,6 +111,30 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleKanaMode = useCallback((mode: KanaDeliveryMode) => {
+    setProgress((prev) => {
+      const current = prev.kanaDeliveryModes?.length
+        ? prev.kanaDeliveryModes
+        : (['choice', 'listening', 'typing', 'writing'] as KanaDeliveryMode[]);
+      const exists = current.includes(mode);
+      if (exists && current.length <= 1) return prev;
+      const next = exists ? current.filter((m) => m !== mode) : [...current, mode];
+      return { ...prev, kanaDeliveryModes: next };
+    });
+  }, []);
+
+  const handleToggleVocabMode = useCallback((mode: VocabDeliveryMode) => {
+    setProgress((prev) => {
+      const current = prev.vocabDeliveryModes?.length
+        ? prev.vocabDeliveryModes
+        : (['choice', 'listening', 'typing'] as VocabDeliveryMode[]);
+      const exists = current.includes(mode);
+      if (exists && current.length <= 1) return prev;
+      const next = exists ? current.filter((m) => m !== mode) : [...current, mode];
+      return { ...prev, vocabDeliveryModes: next };
+    });
+  }, []);
+
   const handleStartLesson = useCallback(
     (lesson: LessonDef) => {
       playTapSound(progress.soundEnabled);
@@ -121,12 +147,19 @@ export default function App() {
         lesson,
         progress.questionCountPref,
         progress.timerLimit,
-        progress.masteredRows
+        progress.masteredRows,
+        progress.kanaDeliveryModes
       );
       setFinishedDrill(null);
       setActiveDrill(drill);
     },
-    [progress.soundEnabled, progress.questionCountPref, progress.timerLimit, progress.masteredRows]
+    [
+      progress.soundEnabled,
+      progress.questionCountPref,
+      progress.timerLimit,
+      progress.masteredRows,
+      progress.kanaDeliveryModes,
+    ]
   );
 
   const handleStartCustomDrill = useCallback(
@@ -137,22 +170,32 @@ export default function App() {
         script,
         rowIds,
         progress.questionCountPref,
-        progress.timerLimit
+        progress.timerLimit,
+        progress.kanaDeliveryModes
       );
       setFinishedDrill(null);
       setActiveDrill(drill);
     },
-    [progress.soundEnabled, progress.questionCountPref, progress.timerLimit]
+    [
+      progress.soundEnabled,
+      progress.questionCountPref,
+      progress.timerLimit,
+      progress.kanaDeliveryModes,
+    ]
   );
 
   const handleStartTestOut = useCallback(
     (scope: TestScope) => {
       playTapSound(progress.soundEnabled);
-      const drill = createTestOutDrill(scope, progress.timerLimit);
+      const drill = createTestOutDrill(
+        scope,
+        progress.timerLimit,
+        progress.kanaDeliveryModes
+      );
       setFinishedDrill(null);
       setActiveDrill(drill);
     },
-    [progress.soundEnabled, progress.timerLimit]
+    [progress.soundEnabled, progress.timerLimit, progress.kanaDeliveryModes]
   );
 
   const handleStartWritingTest = useCallback(
@@ -225,9 +268,11 @@ export default function App() {
       setFinishedDrill(null);
       setActiveDrill(null);
       setActiveSpeedTyping(null);
-      setActiveVocabQuiz(createVocabQuiz(title, subtitle, items, count));
+      setActiveVocabQuiz(
+        createVocabQuiz(title, subtitle, items, count, progress.vocabDeliveryModes)
+      );
     },
-    [progress.soundEnabled]
+    [progress.soundEnabled, progress.vocabDeliveryModes]
   );
 
   const handleVocabQuizAnswer = useCallback(
@@ -334,11 +379,15 @@ export default function App() {
   const handleRetryMissed = useCallback(
     (missedItems: KanaItem[]) => {
       playTapSound(progress.soundEnabled);
-      const drill = createRetryDrill(missedItems, progress.timerLimit);
+      const drill = createRetryDrill(
+        missedItems,
+        progress.timerLimit,
+        progress.kanaDeliveryModes
+      );
       setFinishedDrill(null);
       setActiveDrill(drill);
     },
-    [progress.soundEnabled, progress.timerLimit]
+    [progress.soundEnabled, progress.timerLimit, progress.kanaDeliveryModes]
   );
 
   const getNextLesson = (config: ActiveDrillConfig): LessonDef | undefined => {
@@ -464,6 +513,7 @@ export default function App() {
           onCycleQuestionCount={handleCycleQuestionCount}
           onCycleTimerLimit={handleCycleTimerLimit}
           onToggleSound={handleToggleSound}
+          onToggleKanaMode={handleToggleKanaMode}
           onStartLesson={handleStartLesson}
           onOpenTestOut={() => setActiveView('testout')}
           onOpenFullChart={() => setActiveView('chart')}
@@ -476,6 +526,7 @@ export default function App() {
           onToggleMastered={handleToggleVocabMastered}
           onToggleRomaji={handleToggleVocabRomaji}
           onToggleKanji={handleToggleVocabKanji}
+          onToggleVocabMode={handleToggleVocabMode}
           onStartQuiz={handleStartVocabQuiz}
         />
       )}
@@ -484,6 +535,7 @@ export default function App() {
         <ChartExplorerView
           progress={progress}
           onSelectScript={handleSelectScript}
+          onToggleKanaMode={handleToggleKanaMode}
           onStartCustomDrill={handleStartCustomDrill}
         />
       )}
@@ -506,6 +558,8 @@ export default function App() {
           timerLimit={progress.timerLimit}
           soundEnabled={progress.soundEnabled}
           bestKpm={progress.bestKpm || 0}
+          kanaDeliveryModes={progress.kanaDeliveryModes}
+          onToggleKanaMode={handleToggleKanaMode}
           onSelectTimer={handleSetTimerLimit}
           onStartTest={handleStartTestOut}
           onStartSpeedTyping={handleStartSpeedTyping}

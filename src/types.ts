@@ -37,7 +37,11 @@ export interface LessonDef {
   note: string;
 }
 
-export type DrillMode = 'reading' | 'listening' | 'reverse' | 'writing';
+export type KanaDeliveryMode = 'choice' | 'listening' | 'typing' | 'writing';
+
+export type VocabDeliveryMode = 'choice' | 'listening' | 'typing';
+
+export type DrillMode = 'reading' | 'listening' | 'reverse' | 'typing' | 'writing';
 
 export interface DrillQuestion {
   id: string;
@@ -97,6 +101,8 @@ export interface UserProgress {
   masteredVocab: string[];
   showVocabRomaji: boolean;
   showVocabKanji: boolean;
+  kanaDeliveryModes: KanaDeliveryMode[];
+  vocabDeliveryModes: VocabDeliveryMode[];
 }
 
 export type AppView = 'learn' | 'vocab' | 'chart' | 'path' | 'testout';
@@ -121,7 +127,7 @@ export interface VocabItem {
   exampleId: string;
 }
 
-export type VocabQuizMode = 'jp-to-id' | 'id-to-jp' | 'listening';
+export type VocabQuizMode = 'jp-to-id' | 'id-to-jp' | 'listening' | 'typing';
 
 export interface VocabQuizQuestion {
   id: string;

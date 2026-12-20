@@ -46,3 +46,68 @@ export function evaluateTypingInput(
   }
   return 'wrong';
 }
+
+function normalizeVocabRomaji(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/['’\-_\s·.,!?()]/g, '')
+    .replace(/ā/g, 'aa')
+    .replace(/ī/g, 'ii')
+    .replace(/ū/g, 'uu')
+    .replace(/ē/g, 'ei')
+    .replace(/ō/g, 'ou');
+}
+
+function collapseLongVowels(input: string): string {
+  return input
+    .replace(/aa/g, 'a')
+    .replace(/ii/g, 'i')
+    .replace(/uu/g, 'u')
+    .replace(/ee/g, 'e')
+    .replace(/ei/g, 'e')
+    .replace(/oo/g, 'o')
+    .replace(/ou/g, 'o');
+}
+
+export function evaluateVocabTyping(
+  rawInput: string,
+  item: { romaji: string; kana: string; kanji?: string }
+): boolean {
+  const cleaned = rawInput.trim();
+  if (!cleaned) return false;
+
+  const jpClean = cleaned.replace(/[\s・]/g, '');
+  if (jpClean === item.kana.replace(/[\s・]/g, '')) return true;
+  if (item.kanji && jpClean === item.kanji.replace(/[\s・]/g, '')) return true;
+
+  // Support slash-separated variants if present (e.g. "watashi / boku")
+  const targets = item.romaji.split('/').map((s) => s.trim());
+  const normUser = normalizeVocabRomaji(cleaned);
+  const shortUser = collapseLongVowels(normUser);
+
+  for (const target of targets) {
+    const normTarget = normalizeVocabRomaji(target);
+    const shortTarget = collapseLongVowels(normTarget);
+    if (normUser === normTarget || shortUser === shortTarget) {
+      return true;
+    }
+    // Also accept simple Hepburn/Kunrei swaps
+    const altUser = normUser
+      .replace(/si/g, 'shi')
+      .replace(/ti/g, 'chi')
+      .replace(/tu/g, 'tsu')
+      .replace(/hu/g, 'fu')
+      .replace(/zi/g, 'ji');
+    const altTarget = normTarget
+      .replace(/si/g, 'shi')
+      .replace(/ti/g, 'chi')
+      .replace(/tu/g, 'tsu')
+      .replace(/hu/g, 'fu')
+      .replace(/zi/g, 'ji');
+    if (collapseLongVowels(altUser) === collapseLongVowels(altTarget)) {
+      return true;
+    }
+  }
+  return false;
+}
