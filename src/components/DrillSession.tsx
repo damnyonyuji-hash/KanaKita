@@ -84,11 +84,16 @@ export function DrillSession({
   const [timeLeft, setTimeLeft] = useState<number>(config.timerLimit);
   const [writingScore, setWritingScore] = useState<number | null>(null);
   const [typedInput, setTypedInput] = useState('');
+  const [typingFlash, setTypingFlash] = useState<'none' | 'correct' | 'wrong' | 'skip'>('none');
+  const [typingShake, setTypingShake] = useState(false);
 
   const sessionStartRef = useRef<number>(Date.now());
   const questionStartRef = useRef<number>(Date.now());
   const retryQueuedRef = useRef<Set<string>>(new Set());
   const typingInputRef = useRef<HTMLInputElement | null>(null);
+  const typingLockedRef = useRef(false);
+  const typingAdvanceTimerRef = useRef<number | null>(null);
+  const typingShakeTimerRef = useRef<number | null>(null);
 
   const currentQuestion = queue[currentIndex];
   const answered = selectedId !== null;
@@ -142,21 +147,36 @@ export function DrillSession({
     return () => window.clearTimeout(timer);
   }, [inIntro, currentIntroItem, playCharAudio]);
 
+  // Cleanup pending typing timers on unmount
+  useEffect(() => {
+    return () => {
+      if (typingAdvanceTimerRef.current !== null) {
+        window.clearTimeout(typingAdvanceTimerRef.current);
+      }
+      if (typingShakeTimerRef.current !== null) {
+        window.clearTimeout(typingShakeTimerRef.current);
+      }
+    };
+  }, []);
+
   // Auto-play audio when a new question loads
   useEffect(() => {
     if (inIntro || !currentQuestion) return;
     questionStartRef.current = Date.now();
+    typingLockedRef.current = false;
     setShowHint(false);
     setRevealClue(false);
     setEliminatedIds([]);
     setWritingScore(null);
     setTypedInput('');
+    setTypingFlash('none');
+    setTypingShake(false);
     setTimeLeft(config.timerLimit);
 
     if (currentQuestion.mode === 'typing') {
       const focusTimer = window.setTimeout(() => {
-        typingInputRef.current?.focus();
-      }, 120);
+        typingInputRef.current?.focus({ preventScroll: true });
+      }, 60);
       return () => window.clearTimeout(focusTimer);
     }
 
@@ -281,18 +301,20 @@ export function DrillSession({
     [answered, currentQuestion, streak, soundEnabled, onRecordAnswer]
   );
 
-  // Per-question countdown timer (paused during intro and writing mode)
+  // Per-question countdown timer (paused during intro, writing mode, and typing auto-advance)
   useEffect(() => {
     if (
       inIntro ||
       !config.timerLimit ||
       answered ||
+      typingLockedRef.current ||
       !currentQuestion ||
       currentQuestion.mode === 'writing'
     ) {
       return;
     }
     const interval = window.setInterval(() => {
+      if (typingLockedRef.current) return;
       setTimeLeft((prev) => {
         if (prev <= 0.1) {
           window.clearInterval(interval);
@@ -315,6 +337,179 @@ export function DrillSession({
     setIsCorrect(null);
     setCurrentIndex((prev) => prev + 1);
   }, [currentIndex, queue.length, onComplete, records, soundEnabled]);
+
+  const advanceFromTyping = useCallback(
+    (nextRecords: DrillAnswerRecord[], queuedRetry: boolean) => {
+      const nextLen = queue.length + (queuedRetry ? 1 : 0);
+      if (currentIndex + 1 >= nextLen) {
+        onComplete(nextRecords, Date.now() - sessionStartRef.current);
+        return;
+      }
+      typingLockedRef.current = false;
+      setTypingFlash('none');
+      setTypingShake(false);
+      setTypedInput('');
+      setSelectedId(null);
+      setIsCorrect(null);
+      setCurrentIndex((prev) => prev + 1);
+    },
+    [currentIndex, queue.length, onComplete]
+  );
+
+  const handleTypingSkip = useCallback(() => {
+    if (typingLockedRef.current || answered || !currentQuestion) return;
+    typingLockedRef.current = true;
+    const elapsed = Date.now() - questionStartRef.current;
+
+    setStreak(0);
+    setLastXpEarned(0);
+    setTypingFlash('skip');
+    setTypingShake(true);
+    playWrongSound(soundEnabled);
+    speakJapanese(currentQuestion.target.char, {
+      rate: 0.85,
+      enabled: soundEnabled,
+    });
+
+    if (typingShakeTimerRef.current !== null) {
+      window.clearTimeout(typingShakeTimerRef.current);
+    }
+    typingShakeTimerRef.current = window.setTimeout(() => {
+      setTypingShake(false);
+    }, 240);
+
+    let queuedRetry = false;
+    if (
+      config.kind !== 'testout' &&
+      !currentQuestion.isRetry &&
+      !retryQueuedRef.current.has(currentQuestion.target.id)
+    ) {
+      retryQueuedRef.current.add(currentQuestion.target.id);
+      queuedRetry = true;
+      setQueue((prev) => [
+        ...prev,
+        {
+          ...currentQuestion,
+          id: `${currentQuestion.id}-retry`,
+          isRetry: true,
+        },
+      ]);
+    }
+
+    const record: DrillAnswerRecord = {
+      question: currentQuestion,
+      selectedId: '__TYPING_SKIP__',
+      correct: false,
+      xpEarned: 0,
+      timeMs: elapsed,
+    };
+    const nextRecords = [...records, record];
+    setRecords(nextRecords);
+    onRecordAnswer(currentQuestion.target, false, 0, 0);
+
+    if (typingAdvanceTimerRef.current !== null) {
+      window.clearTimeout(typingAdvanceTimerRef.current);
+    }
+    typingAdvanceTimerRef.current = window.setTimeout(() => {
+      advanceFromTyping(nextRecords, queuedRetry);
+    }, 700);
+  }, [
+    answered,
+    currentQuestion,
+    soundEnabled,
+    config.kind,
+    records,
+    onRecordAnswer,
+    advanceFromTyping,
+  ]);
+
+  const handleTypingInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (typingLockedRef.current || answered || !currentQuestion) return;
+      const raw = e.target.value;
+
+      // Space skips just like Speed Typing
+      if (raw.includes(' ')) {
+        handleTypingSkip();
+        return;
+      }
+
+      const cleaned = raw.toLowerCase().replace(/[^a-z]/g, '');
+      if (!cleaned) {
+        setTypedInput('');
+        return;
+      }
+
+      const status = evaluateTypingInput(cleaned, currentQuestion.target);
+
+      if (status === 'exact') {
+        typingLockedRef.current = true;
+        setTypedInput(cleaned);
+        const elapsed = Date.now() - questionStartRef.current;
+        const nextStreak = streak + 1;
+        const xpEarned = nextStreak >= 3 ? 15 : 10;
+
+        setDisplayXp((prev) => prev + xpEarned);
+        setStreak(nextStreak);
+        setLastXpEarned(xpEarned);
+        setBurstKey((prev) => prev + 1);
+        setTypingFlash('correct');
+        playCorrectSound(nextStreak, soundEnabled);
+        speakJapanese(currentQuestion.target.char, {
+          rate: 1.0,
+          enabled: soundEnabled,
+        });
+
+        const record: DrillAnswerRecord = {
+          question: currentQuestion,
+          selectedId: currentQuestion.target.id,
+          correct: true,
+          xpEarned,
+          timeMs: elapsed,
+        };
+        const nextRecords = [...records, record];
+        setRecords(nextRecords);
+        onRecordAnswer(currentQuestion.target, true, xpEarned, nextStreak);
+
+        if (typingAdvanceTimerRef.current !== null) {
+          window.clearTimeout(typingAdvanceTimerRef.current);
+        }
+        typingAdvanceTimerRef.current = window.setTimeout(() => {
+          advanceFromTyping(nextRecords, false);
+        }, 260);
+      } else if (status === 'prefix') {
+        setTypedInput(cleaned);
+      } else {
+        // Instant shake + keep valid prefix just like Speed Typing
+        playWrongSound(soundEnabled);
+        setTypingShake(true);
+        setTypingFlash('wrong');
+        const fallback = cleaned.slice(0, -1);
+        setTypedInput(
+          evaluateTypingInput(fallback, currentQuestion.target) === 'prefix'
+            ? fallback
+            : ''
+        );
+        if (typingShakeTimerRef.current !== null) {
+          window.clearTimeout(typingShakeTimerRef.current);
+        }
+        typingShakeTimerRef.current = window.setTimeout(() => {
+          setTypingShake(false);
+          setTypingFlash((prev) => (prev === 'wrong' ? 'none' : prev));
+        }, 220);
+      }
+    },
+    [
+      answered,
+      currentQuestion,
+      handleTypingSkip,
+      streak,
+      soundEnabled,
+      records,
+      onRecordAnswer,
+      advanceFromTyping,
+    ]
+  );
 
   const handleEliminateTwo = useCallback(() => {
     if (!currentQuestion || eliminatedIds.length > 0 || answered) return;
@@ -712,17 +907,38 @@ export function DrillSession({
         </div>
       </header>
 
-      {/* Centered drill stage */}
-      <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-3.5 sm:px-6 sm:pt-7">
+      {/* Centered drill stage (compact & top-aligned in typing mode so mobile keyboard never pushes input off-screen) */}
+      <main
+        className={`mx-auto flex w-full max-w-2xl flex-1 flex-col px-3.5 sm:px-6 ${
+          isTyping
+            ? 'justify-start pb-4 pt-2.5 sm:pb-safe-badge sm:pt-6'
+            : 'pb-safe-badge justify-between pt-3.5 sm:pt-7'
+        }`}
+      >
         {/* Prompt Card (Screenshot 2 & 3 white rounded-3xl stage) */}
         <div
           key={currentQuestion.id}
-          className="animate-card-enter relative flex min-h-[210px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-4 py-7 sm:min-h-[320px] sm:flex-none sm:rounded-[28px] sm:px-6 sm:py-10"
+          className={`animate-card-enter relative flex flex-col items-center justify-center rounded-[24px] border-2 bg-white transition-colors duration-150 sm:flex-none sm:rounded-[28px] ${
+            isTyping
+              ? `min-h-0 flex-none px-4 py-4 sm:min-h-[260px] sm:px-6 sm:py-8 ${
+                  typingShake ? 'animate-shake' : ''
+                } ${
+                  typingFlash === 'correct'
+                    ? 'border-[#0B733E] bg-[#F2FBF5]'
+                    : typingFlash === 'wrong' || typingFlash === 'skip'
+                    ? 'border-[#D1382D] bg-[#FDECE9]'
+                    : 'border-[#EAE5DA]'
+                }`
+              : 'min-h-[210px] flex-1 border-[#EAE5DA] px-4 py-7 sm:min-h-[320px] sm:px-6 sm:py-10'
+          }`}
         >
           {/* Clear Hint button in top-right (replaces subtle flag icon) */}
           {!answered && (
             <button
               type="button"
+              onMouseDown={(e) => {
+                if (isTyping) e.preventDefault();
+              }}
               onClick={() => {
                 playTapSound(soundEnabled);
                 setShowHint((prev) => !prev);
@@ -740,7 +956,7 @@ export function DrillSession({
           )}
 
           {/* Soft mint instruction chip */}
-          <span className="max-w-[85%] rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#0B6335] sm:px-4 sm:text-xs">
+          <span className="max-w-[78%] rounded-full bg-[#E8F5ED] px-3 py-1 text-center text-[11px] font-semibold text-[#0B6335] sm:px-4 sm:py-1.5 sm:text-xs">
             {promptChipText}
           </span>
 
@@ -792,8 +1008,12 @@ export function DrillSession({
               </span>
             </div>
           ) : (
-            <div className="my-4 text-center sm:my-5">
-              <span className="font-jp text-6xl font-medium leading-none text-[#1D231F] sm:text-8xl">
+            <div className={`text-center ${isTyping ? 'my-2 sm:my-4' : 'my-4 sm:my-5'}`}>
+              <span
+                className={`font-jp font-medium leading-none text-[#1D231F] ${
+                  isTyping ? 'text-5xl sm:text-7xl' : 'text-6xl sm:text-8xl'
+                }`}
+              >
                 {currentQuestion.target.char}
               </span>
             </div>
@@ -803,8 +1023,15 @@ export function DrillSession({
           {!isWriting && (
             <button
               type="button"
+              onMouseDown={(e) => {
+                if (isTyping) e.preventDefault();
+              }}
               onClick={() => playQuestionAudio(currentQuestion)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] transition-all hover:bg-[#D7EEE0] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] sm:px-5 sm:py-2.5 sm:text-sm"
+              className={`inline-flex items-center gap-2 rounded-full bg-[#E8F5ED] font-semibold text-[#0B6335] transition-all hover:bg-[#D7EEE0] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B733E] ${
+                isTyping
+                  ? 'min-h-[34px] px-3.5 py-1.5 text-xs sm:min-h-[40px] sm:px-5 sm:py-2 sm:text-sm'
+                  : 'min-h-[40px] px-4 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm'
+              }`}
             >
               <RotateCcw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isSpeaking ? 'animate-spin' : ''}`} />
               Putar audio
@@ -869,53 +1096,62 @@ export function DrillSession({
         {isWriting ? (
           <div className={answered ? 'h-72 sm:h-64' : 'h-4'} aria-hidden="true" />
         ) : isTyping ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (answered) {
-                handleNext();
-                return;
-              }
-              if (!typedInput.trim()) return;
-              const match = evaluateTypingInput(typedInput, currentQuestion.target);
-              submitAnswer(
-                match === 'exact' ? currentQuestion.target.id : '__TYPING_MISS__'
-              );
-            }}
-            className={`mt-4 flex flex-col gap-3 sm:mt-6 ${
-              answered ? 'pb-72 sm:pb-64' : ''
-            }`}
-          >
-            <input
-              ref={typingInputRef}
-              type="text"
-              value={typedInput}
-              disabled={answered}
-              onChange={(e) => setTypedInput(e.target.value)}
-              placeholder="Ketik romaji (mis. ka, shi, tsu)..."
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="done"
-              className={`w-full rounded-2xl border-2 px-4 py-4 text-center text-xl font-bold tracking-wide transition-colors focus:outline-none sm:text-2xl ${
-                answered
-                  ? isCorrect
+          <div className="mt-2.5 flex flex-col gap-2 sm:mt-4 sm:gap-2.5">
+            <div className={typingShake ? 'animate-shake' : ''}>
+              <input
+                ref={typingInputRef}
+                type="text"
+                value={typedInput}
+                readOnly={typingFlash === 'correct' || typingFlash === 'skip'}
+                onChange={handleTypingInputChange}
+                placeholder="Ketik romaji · spasi untuk lewati"
+                inputMode="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
+                className={`w-full rounded-2xl border-2 px-4 py-3 text-center text-2xl font-bold tracking-widest transition-colors duration-150 focus:outline-none sm:py-4 sm:text-3xl ${
+                  typingFlash === 'correct'
                     ? 'border-[#0B733E] bg-[#E8F5ED] text-[#08582F]'
-                    : 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
-                  : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:text-[#9BA29C] focus:border-[#0B733E]'
-              }`}
-            />
-            {!answered && (
+                    : typingFlash === 'wrong' || typingFlash === 'skip'
+                    ? 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
+                    : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:tracking-normal placeholder:text-[#9BA29C] focus:border-[#0B733E]'
+                }`}
+              />
+            </div>
+
+            <div className="flex min-h-[32px] items-center justify-between gap-2 px-1">
+              <div className="min-w-0 text-xs font-semibold">
+                {typingFlash === 'correct' ? (
+                  <span className="animate-pop inline-flex items-center gap-1 text-[#0B733E]">
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    Benar! +{lastXpEarned} XP
+                  </span>
+                ) : typingFlash === 'skip' ? (
+                  <span className="text-[#C9372C]">
+                    Jawaban: <span className="font-bold">{currentQuestion.target.romaji}</span>
+                  </span>
+                ) : typingFlash === 'wrong' ? (
+                  <span className="text-[#C9372C]">Coba lagi</span>
+                ) : (
+                  <span className="font-medium text-[#8C928B]">
+                    Otomatis lanjut saat benar
+                  </span>
+                )}
+              </div>
+
               <button
-                type="submit"
-                disabled={!typedInput.trim()}
-                className="btn-primary-tactile w-full rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+                type="button"
+                disabled={typingLockedRef.current}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleTypingSkip}
+                className="shrink-0 whitespace-nowrap rounded-full border border-[#E2DDD2] bg-white px-3 py-1 text-xs font-semibold text-[#5D665F] transition-colors hover:border-[#CFC7B7] hover:text-[#1D231F] disabled:opacity-40"
               >
-                Cek jawaban
+                Lewati
               </button>
-            )}
-          </form>
+            </div>
+          </div>
         ) : (
         <div
           className={`mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-4 ${
@@ -1014,8 +1250,8 @@ export function DrillSession({
         )}
       </main>
 
-      {/* Satisfying Slide-Up Bottom Feedback Sheet (matching Screenshot 3!) */}
-      {answered && (
+      {/* Satisfying Slide-Up Bottom Feedback Sheet (suppressed in typing mode for fast Speed-Typing flow) */}
+      {answered && !isTyping && (
         <div className="fixed inset-x-0 bottom-0 z-40">
           <div
             className={`animate-sheet-up pb-safe-lg mx-auto max-w-2xl rounded-t-[26px] border-t-4 bg-white px-4 pt-4 shadow-[0_-10px_40px_rgba(29,35,31,0.12)] sm:rounded-t-[28px] sm:px-7 sm:pt-5 ${

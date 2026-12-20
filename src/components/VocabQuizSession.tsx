@@ -20,7 +20,7 @@ import {
   playWrongSound,
   speakJapanese,
 } from '../utils/audio';
-import { evaluateVocabTyping } from '../utils/romaji';
+import { evaluateVocabTypingPrefix } from '../utils/romaji';
 
 interface VocabQuizSessionProps {
   config: VocabQuizConfig;
@@ -65,7 +65,13 @@ export function VocabQuizSession({
   const [praise, setPraise] = useState(PRAISE_CORRECT[0]);
   const [finished, setFinished] = useState(false);
   const [typedInput, setTypedInput] = useState('');
+  const [typingFlash, setTypingFlash] = useState<'none' | 'correct' | 'wrong' | 'skip'>('none');
+  const [typingShake, setTypingShake] = useState(false);
   const typingInputRef = useRef<HTMLInputElement | null>(null);
+  const typingLockedRef = useRef(false);
+  const typingAdvanceTimerRef = useRef<number | null>(null);
+  const typingShakeTimerRef = useRef<number | null>(null);
+  const isComposingRef = useRef(false);
 
   const current = config.questions[index];
   const answered = selectedId !== null;
@@ -98,14 +104,33 @@ export function VocabQuizSession({
     return () => window.clearTimeout(t);
   }, [inIntro, currentIntro, finished, soundEnabled]);
 
+  // Cleanup pending typing timers on unmount
+  useEffect(() => {
+    return () => {
+      if (typingAdvanceTimerRef.current !== null) {
+        window.clearTimeout(typingAdvanceTimerRef.current);
+      }
+      if (typingShakeTimerRef.current !== null) {
+        window.clearTimeout(typingShakeTimerRef.current);
+      }
+    };
+  }, []);
+
   // Auto-play audio for listening & JP→ID questions
   useEffect(() => {
     if (inIntro || !current || finished) return;
+    typingLockedRef.current = false;
+    isComposingRef.current = false;
     setShowHint(false);
     setEliminatedIds([]);
     setTypedInput('');
+    setTypingFlash('none');
+    setTypingShake(false);
     if (current.mode === 'typing') {
-      const f = window.setTimeout(() => typingInputRef.current?.focus(), 120);
+      const f = window.setTimeout(
+        () => typingInputRef.current?.focus({ preventScroll: true }),
+        60
+      );
       return () => window.clearTimeout(f);
     }
     if (current.mode === 'listening' || current.mode === 'jp-to-id') {
@@ -117,9 +142,21 @@ export function VocabQuizSession({
     return undefined;
   }, [inIntro, current, finished, soundEnabled]);
 
+  const finishWithResults = useCallback(
+    (finalResults: { q: VocabQuizQuestion; correct: boolean }[]) => {
+      const correctIds = finalResults.filter((r) => r.correct).map((r) => r.q.target.id);
+      const passed = correctIds.length / Math.max(config.questions.length, 1) >= 0.7;
+      const bonusXp = passed ? 25 : 0;
+      playCompleteSound(passed, soundEnabled);
+      onComplete(correctIds, bonusXp);
+      setFinished(true);
+    },
+    [config.questions.length, soundEnabled, onComplete]
+  );
+
   const submitOption = useCallback(
     (optionId: string) => {
-      if (answered || !current || finished) return;
+      if (answered || !current || finished || typingLockedRef.current) return;
       const correct = optionId === current.target.id;
       const nextStreak = correct ? streak + 1 : 0;
       const xpEarned = correct ? (nextStreak >= 3 ? 15 : 10) : 0;
@@ -150,18 +187,115 @@ export function VocabQuizSession({
   const handleNext = useCallback(() => {
     playTapSound(soundEnabled);
     if (index + 1 >= config.questions.length) {
-      const correctIds = results.filter((r) => r.correct).map((r) => r.q.target.id);
-      const passed = correctIds.length / Math.max(config.questions.length, 1) >= 0.7;
-      const bonusXp = passed ? 25 : 0;
-      playCompleteSound(passed, soundEnabled);
-      onComplete(correctIds, bonusXp);
-      setFinished(true);
+      finishWithResults(results);
       return;
     }
     setSelectedId(null);
     setIsCorrect(null);
     setIndex((prev) => prev + 1);
-  }, [index, config.questions.length, results, soundEnabled, onComplete]);
+  }, [index, config.questions.length, results, soundEnabled, finishWithResults]);
+
+  const advanceFromTyping = useCallback(
+    (nextResults: { q: VocabQuizQuestion; correct: boolean }[]) => {
+      if (index + 1 >= config.questions.length) {
+        finishWithResults(nextResults);
+        return;
+      }
+      typingLockedRef.current = false;
+      setTypingFlash('none');
+      setTypingShake(false);
+      setTypedInput('');
+      setSelectedId(null);
+      setIsCorrect(null);
+      setIndex((prev) => prev + 1);
+    },
+    [index, config.questions.length, finishWithResults]
+  );
+
+  const handleTypingSkip = useCallback(() => {
+    if (typingLockedRef.current || answered || !current || finished) return;
+    typingLockedRef.current = true;
+    setStreak(0);
+    setLastXp(0);
+    setTypingFlash('skip');
+    setTypingShake(true);
+    playWrongSound(soundEnabled);
+    speakJapanese(current.target.kana, { enabled: soundEnabled, rate: 0.88 });
+
+    if (typingShakeTimerRef.current !== null) {
+      window.clearTimeout(typingShakeTimerRef.current);
+    }
+    typingShakeTimerRef.current = window.setTimeout(() => {
+      setTypingShake(false);
+    }, 240);
+
+    const nextResults = [...results, { q: current, correct: false }];
+    setResults(nextResults);
+    onAnswer(current.target, false, 0, 0);
+
+    if (typingAdvanceTimerRef.current !== null) {
+      window.clearTimeout(typingAdvanceTimerRef.current);
+    }
+    typingAdvanceTimerRef.current = window.setTimeout(() => {
+      advanceFromTyping(nextResults);
+    }, 950);
+  }, [answered, current, finished, soundEnabled, results, onAnswer, advanceFromTyping]);
+
+  const gradeVocabInput = useCallback(
+    (raw: string) => {
+      if (typingLockedRef.current || answered || !current || finished) return;
+      if (!raw.trim()) {
+        setTypedInput(raw);
+        return;
+      }
+
+      const status = evaluateVocabTypingPrefix(raw, current.target);
+      if (status === 'exact') {
+        typingLockedRef.current = true;
+        setTypedInput(raw);
+        const nextStreak = streak + 1;
+        const xpEarned = nextStreak >= 3 ? 15 : 10;
+
+        setDisplayXp((prev) => prev + xpEarned);
+        setStreak(nextStreak);
+        setLastXp(xpEarned);
+        setTypingFlash('correct');
+        playCorrectSound(nextStreak, soundEnabled);
+        speakJapanese(current.target.kana, { enabled: soundEnabled, rate: 0.98 });
+
+        const nextResults = [...results, { q: current, correct: true }];
+        setResults(nextResults);
+        onAnswer(current.target, true, xpEarned, nextStreak);
+
+        if (typingAdvanceTimerRef.current !== null) {
+          window.clearTimeout(typingAdvanceTimerRef.current);
+        }
+        typingAdvanceTimerRef.current = window.setTimeout(() => {
+          advanceFromTyping(nextResults);
+        }, 360);
+      } else if (status === 'prefix') {
+        setTypedInput(raw);
+      } else {
+        playWrongSound(soundEnabled);
+        setTypingShake(true);
+        setTypingFlash('wrong');
+        const fallback = raw.slice(0, -1);
+        setTypedInput(
+          fallback && evaluateVocabTypingPrefix(fallback, current.target) === 'prefix'
+            ? fallback
+            : ''
+        );
+        if (typingShakeTimerRef.current !== null) {
+          window.clearTimeout(typingShakeTimerRef.current);
+        }
+        typingShakeTimerRef.current = window.setTimeout(() => {
+          setTypingShake(false);
+          setTypingFlash((prev) => (prev === 'wrong' ? 'none' : prev));
+        }, 220);
+      }
+    },
+    [answered, current, finished, streak, soundEnabled, results, onAnswer, advanceFromTyping]
+  );
 
   const handleEliminateTwo = useCallback(() => {
     if (!current || eliminatedIds.length > 0 || answered) return;
@@ -554,14 +688,35 @@ export function VocabQuizSession({
         </div>
       </header>
 
-      <main className="pb-safe-badge mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-3.5 pt-4 sm:px-6 sm:pt-7">
+      <main
+        className={`mx-auto flex w-full max-w-2xl flex-1 flex-col px-3.5 sm:px-6 ${
+          isTyping
+            ? 'justify-start pb-4 pt-2.5 sm:pb-safe-badge sm:pt-6'
+            : 'pb-safe-badge justify-between pt-4 sm:pt-7'
+        }`}
+      >
         <div
           key={current.id}
-          className="animate-card-enter relative flex min-h-[200px] flex-1 flex-col items-center justify-center rounded-[24px] border border-[#EAE5DA] bg-white px-5 py-7 text-center sm:min-h-[260px] sm:flex-none sm:rounded-[28px]"
+          className={`animate-card-enter relative flex flex-col items-center justify-center rounded-[24px] border-2 bg-white text-center transition-colors duration-150 sm:flex-none sm:rounded-[28px] ${
+            isTyping
+              ? `min-h-0 flex-none px-4 py-4 sm:min-h-[240px] sm:px-6 sm:py-8 ${
+                  typingShake ? 'animate-shake' : ''
+                } ${
+                  typingFlash === 'correct'
+                    ? 'border-[#0B733E] bg-[#F2FBF5]'
+                    : typingFlash === 'wrong' || typingFlash === 'skip'
+                    ? 'border-[#D1382D] bg-[#FDECE9]'
+                    : 'border-[#EAE5DA]'
+                }`
+              : 'min-h-[200px] flex-1 border-[#EAE5DA] px-5 py-7 sm:min-h-[260px]'
+          }`}
         >
           {!answered && (
             <button
               type="button"
+              onMouseDown={(e) => {
+                if (isTyping) e.preventDefault();
+              }}
               onClick={() => {
                 playTapSound(soundEnabled);
                 setShowHint((prev) => !prev);
@@ -578,7 +733,7 @@ export function VocabQuizSession({
             </button>
           )}
 
-          <span className="rounded-full bg-[#E8F5ED] px-3.5 py-1.5 text-[11px] font-semibold text-[#0B6335] sm:text-xs">
+          <span className="max-w-[78%] rounded-full bg-[#E8F5ED] px-3 py-1 text-[11px] font-semibold text-[#0B6335] sm:px-3.5 sm:py-1.5 sm:text-xs">
             {promptChip}
           </span>
 
@@ -595,11 +750,15 @@ export function VocabQuizSession({
               </button>
             </div>
           ) : isIdToJp || isTyping ? (
-            <div className="my-6">
-              <p className="text-2xl font-extrabold text-[#1D231F] sm:text-4xl">
+            <div className={isTyping ? 'my-2.5 sm:my-5' : 'my-6'}>
+              <p
+                className={`font-extrabold text-[#1D231F] ${
+                  isTyping ? 'text-xl sm:text-3xl' : 'text-2xl sm:text-4xl'
+                }`}
+              >
                 {current.target.meaning}
               </p>
-              <p className="mt-1.5 text-xs font-medium text-[#7A827C]">
+              <p className="mt-1 text-xs font-medium text-[#7A827C]">
                 {current.target.pos}
               </p>
             </div>
@@ -623,10 +782,17 @@ export function VocabQuizSession({
 
           <button
             type="button"
+            onMouseDown={(e) => {
+              if (isTyping) e.preventDefault();
+            }}
             onClick={() =>
               speakJapanese(current.target.kana, { enabled: soundEnabled })
             }
-            className="inline-flex items-center gap-2 rounded-full bg-[#E8F5ED] px-4 py-2 text-xs font-semibold text-[#0B6335] hover:bg-[#D7EEE0] sm:text-sm"
+            className={`inline-flex items-center gap-2 rounded-full bg-[#E8F5ED] font-semibold text-[#0B6335] hover:bg-[#D7EEE0] ${
+              isTyping
+                ? 'min-h-[34px] px-3.5 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm'
+                : 'px-4 py-2 text-xs sm:text-sm'
+            }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Putar audio
@@ -697,51 +863,77 @@ export function VocabQuizSession({
         </div>
 
         {isTyping ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (answered) {
-                handleNext();
-                return;
-              }
-              if (!typedInput.trim()) return;
-              const ok = evaluateVocabTyping(typedInput, current.target);
-              submitOption(ok ? current.target.id : '__TYPING_MISS__');
-            }}
-            className={`mt-4 flex flex-col gap-3 sm:mt-6 ${
-              answered ? 'pb-72 sm:pb-64' : ''
-            }`}
-          >
-            <input
-              ref={typingInputRef}
-              type="text"
-              value={typedInput}
-              disabled={answered}
-              onChange={(e) => setTypedInput(e.target.value)}
-              placeholder="Ketik romaji atau kana (mis. taberu)..."
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="done"
-              className={`w-full rounded-2xl border-2 px-4 py-4 text-center text-lg font-bold tracking-wide transition-colors focus:outline-none sm:text-xl ${
-                answered
-                  ? isCorrect
+          <div className="mt-2.5 flex flex-col gap-2 sm:mt-4 sm:gap-2.5">
+            <div className={typingShake ? 'animate-shake' : ''}>
+              <input
+                ref={typingInputRef}
+                type="text"
+                value={typedInput}
+                readOnly={typingFlash === 'correct' || typingFlash === 'skip'}
+                onCompositionStart={() => {
+                  isComposingRef.current = true;
+                }}
+                onCompositionEnd={(e) => {
+                  isComposingRef.current = false;
+                  gradeVocabInput(e.currentTarget.value);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (isComposingRef.current) {
+                    setTypedInput(val);
+                    return;
+                  }
+                  gradeVocabInput(val);
+                }}
+                placeholder="Ketik romaji atau kana (mis. taberu)"
+                inputMode="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
+                className={`w-full rounded-2xl border-2 px-4 py-3 text-center text-lg font-bold tracking-wide transition-colors duration-150 focus:outline-none sm:py-4 sm:text-2xl ${
+                  typingFlash === 'correct'
                     ? 'border-[#0B733E] bg-[#E8F5ED] text-[#08582F]'
-                    : 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
-                  : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:text-[#9BA29C] focus:border-[#0B733E]'
-              }`}
-            />
-            {!answered && (
+                    : typingFlash === 'wrong' || typingFlash === 'skip'
+                    ? 'border-[#D1382D] bg-[#FDECE9] text-[#A5281F]'
+                    : 'border-[#E2DDD2] bg-white text-[#1D231F] placeholder:text-sm placeholder:font-medium placeholder:text-[#9BA29C] focus:border-[#0B733E]'
+                }`}
+              />
+            </div>
+
+            <div className="flex min-h-[32px] items-center justify-between gap-2 px-1">
+              <div className="min-w-0 truncate text-xs font-semibold">
+                {typingFlash === 'correct' ? (
+                  <span className="animate-pop inline-flex items-center gap-1 text-[#0B733E]">
+                    <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
+                    Benar! +{lastXp} XP
+                  </span>
+                ) : typingFlash === 'skip' ? (
+                  <span className="text-[#C9372C]">
+                    <span className="font-bold">{current.target.romaji}</span> ·{' '}
+                    <span className="font-jp">{current.target.kana}</span>
+                  </span>
+                ) : typingFlash === 'wrong' ? (
+                  <span className="text-[#C9372C]">Huruf salah, coba lagi</span>
+                ) : (
+                  <span className="font-medium text-[#8C928B]">
+                    Otomatis lanjut saat benar
+                  </span>
+                )}
+              </div>
+
               <button
-                type="submit"
-                disabled={!typedInput.trim()}
-                className="btn-primary-tactile w-full rounded-2xl bg-[#0B733E] py-3.5 text-base font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+                type="button"
+                disabled={typingLockedRef.current}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleTypingSkip}
+                className="shrink-0 whitespace-nowrap rounded-full border border-[#E2DDD2] bg-white px-3 py-1 text-xs font-semibold text-[#5D665F] transition-colors hover:border-[#CFC7B7] hover:text-[#1D231F] disabled:opacity-40"
               >
-                Cek jawaban
+                Lewati
               </button>
-            )}
-          </form>
+            </div>
+          </div>
         ) : (
         <div
           className={`mt-4 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3.5 ${
@@ -803,7 +995,7 @@ export function VocabQuizSession({
         )}
       </main>
 
-      {answered && (
+      {answered && !isTyping && (
         <div className="fixed inset-x-0 bottom-0 z-40">
           <div
             className={`animate-sheet-up pb-safe-lg mx-auto max-w-2xl rounded-t-[26px] border-t-4 bg-white px-4 pt-4 shadow-[0_-10px_40px_rgba(29,35,31,0.12)] sm:px-7 ${
