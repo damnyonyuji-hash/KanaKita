@@ -1,4 +1,4 @@
-import { BookA, BookOpen, Grid3X3, Map, Zap } from 'lucide-react';
+import { BarChart3, BookA, BookOpen, Grid3X3, Map, Zap } from 'lucide-react';
 import { AppView } from '../types';
 
 interface TopBarProps {
@@ -8,9 +8,10 @@ interface TopBarProps {
 
 const NAV_ITEMS: { id: AppView; label: string; shortLabel: string; icon: typeof BookOpen }[] = [
   { id: 'learn', label: 'Belajar', shortLabel: 'Belajar', icon: BookOpen },
-  { id: 'vocab', label: 'Kosakata N5', shortLabel: 'Kosakata', icon: BookA },
+  { id: 'vocab', label: 'Kosakata N5', shortLabel: 'Kata', icon: BookA },
   { id: 'chart', label: 'Tabel Kana', shortLabel: 'Tabel', icon: Grid3X3 },
   { id: 'path', label: 'Jalur', shortLabel: 'Jalur', icon: Map },
+  { id: 'progress', label: 'Progres', shortLabel: 'Progres', icon: BarChart3 },
 ];
 
 export function TopBar({ activeView, onNavigate }: TopBarProps) {
@@ -30,7 +31,7 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
           {/* Zone 2: Clean single-line text navigation links */}
           <nav
             aria-label="Navigasi utama"
-            className="hidden items-center gap-7 text-sm font-medium md:flex"
+            className="hidden items-center gap-6 text-sm font-medium md:flex lg:gap-7"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeView === item.id;
@@ -76,7 +77,7 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
         {/* Mobile navigation row inside sticky header so floating bottom badges never cover tabs */}
         <nav
           aria-label="Navigasi seluler"
-          className="grid h-12 grid-cols-5 items-center border-t border-[#EAE5DA] bg-white/95 md:hidden"
+          className="grid h-12 grid-cols-6 items-center border-t border-[#EAE5DA] bg-white/95 md:hidden"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -86,16 +87,16 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[9.5px] font-semibold transition-colors sm:text-[10px] ${
                   isActive ? 'text-[#0B733E]' : 'text-[#7A827C]'
                 }`}
               >
-                <Icon className="h-[17px] w-[17px]" strokeWidth={isActive ? 2.4 : 1.9} />
+                <Icon className="h-[16px] w-[16px]" strokeWidth={isActive ? 2.4 : 1.9} />
                 <span className="whitespace-nowrap">{item.shortLabel}</span>
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
+                    className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
                   />
                 )}
               </button>
@@ -104,16 +105,16 @@ export function TopBar({ activeView, onNavigate }: TopBarProps) {
           <button
             type="button"
             onClick={() => onNavigate('testout')}
-            className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+            className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[9.5px] font-semibold transition-colors sm:text-[10px] ${
               activeView === 'testout' ? 'text-[#0B733E]' : 'text-[#7A827C]'
             }`}
           >
-            <Zap className="h-[17px] w-[17px]" strokeWidth={activeView === 'testout' ? 2.4 : 1.9} />
+            <Zap className="h-[16px] w-[16px]" strokeWidth={activeView === 'testout' ? 2.4 : 1.9} />
             <span className="whitespace-nowrap">Tes</span>
             {activeView === 'testout' && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
+                className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[#0B733E]"
               />
             )}
           </button>

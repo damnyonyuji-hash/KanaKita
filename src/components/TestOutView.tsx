@@ -5,6 +5,7 @@ import {
   SpeedTypingConfig,
   SpeedTypingDuration,
   SpeedTypingScope,
+  TestBestRecord,
   TimerLimit,
 } from '../types';
 import { playTapSound } from '../utils/audio';
@@ -27,6 +28,7 @@ interface TestOutViewProps {
   timerLimit: TimerLimit;
   soundEnabled: boolean;
   bestKpm: number;
+  testRecords: Record<string, TestBestRecord>;
   kanaDeliveryModes: KanaDeliveryMode[];
   onToggleKanaMode: (mode: KanaDeliveryMode) => void;
   onSelectTimer: (limit: TimerLimit) => void;
@@ -115,6 +117,7 @@ export function TestOutView({
   timerLimit,
   soundEnabled,
   bestKpm,
+  testRecords,
   kanaDeliveryModes,
   onToggleKanaMode,
   onSelectTimer,
@@ -127,6 +130,11 @@ export function TestOutView({
   const [speakOnCorrect, setSpeakOnCorrect] = useState(true);
   const [writingScope, setWritingScope] = useState<WritingTestScope>('hiragana-basic');
   const [hideWritingGuide, setHideWritingGuide] = useState(false);
+
+  const activeSpeedRecord =
+    testRecords[`speed-typing:${speedScope}:${speedDuration}`];
+  const activeWritingRecord =
+    testRecords[`writing-test:${writingScope}:${hideWritingGuide ? 'blind' : 'guided'}`];
 
   return (
     <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
@@ -153,10 +161,12 @@ export function TestOutView({
               <p className="mt-1 text-xs leading-relaxed text-[#5D665F] sm:text-sm">
                 Huruf berjalan berurutan. Ketik romaji langsung tanpa tekan Enter — tekan Spasi untuk melewati.
               </p>
-              {bestKpm > 0 && (
+              {(activeSpeedRecord?.bestKpm || bestKpm > 0) && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-[#A66200]">
                   <Trophy className="h-3.5 w-3.5" />
-                  Rekor terbaik: {bestKpm} huruf/menit
+                  {activeSpeedRecord?.bestKpm
+                    ? `Rekor mode ini: ${activeSpeedRecord.bestKpm} h/m (${activeSpeedRecord.attempts}x)`
+                    : `Rekor terbaik: ${bestKpm} huruf/menit`}
                 </p>
               )}
             </div>
@@ -262,6 +272,12 @@ export function TestOutView({
               <p className="mt-1 text-xs leading-relaxed text-[#5D665F] sm:text-sm">
                 Uji 10 huruf acak dengan menggambar langsung di atas kotak 4 kuadran. Pilih mode jiplak atau tantangan dari ingatan.
               </p>
+              {activeWritingRecord && (
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-[#0B733E]">
+                  <Trophy className="h-3.5 w-3.5 text-[#A66200]" />
+                  Rekor mode ini: {activeWritingRecord.bestAccuracy}% ({activeWritingRecord.bestScore}/{activeWritingRecord.total})
+                </p>
+              )}
             </div>
           </div>
 
@@ -379,6 +395,7 @@ export function TestOutView({
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
           {TEST_OPTIONS.map((opt, idx) => {
             const isWide = idx === TEST_OPTIONS.length - 1;
+            const rec = testRecords[`testout:${opt.id}`];
             return (
               <button
                 key={opt.id}
@@ -399,9 +416,22 @@ export function TestOutView({
                     <p className="mt-1 text-xs leading-relaxed text-[#5D665F]">
                       {opt.description}
                     </p>
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#7A827C]">
-                      <Trophy className="h-3.5 w-3.5 shrink-0 text-[#A66200]" />
-                      {opt.meta}
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-[#7A827C]">
+                      <span className="inline-flex items-center gap-1">
+                        <Trophy className="h-3.5 w-3.5 shrink-0 text-[#A66200]" />
+                        {opt.meta}
+                      </span>
+                      {rec && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                            rec.passedCount > 0
+                              ? 'bg-[#E8F5ED] text-[#0B6335]'
+                              : 'bg-[#FEF3DC] text-[#A66200]'
+                          }`}
+                        >
+                          Rekor {rec.bestAccuracy}%{rec.passedCount > 0 ? ' · Lulus' : ''}
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>

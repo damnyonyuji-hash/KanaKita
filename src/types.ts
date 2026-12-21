@@ -76,6 +76,7 @@ export interface ActiveDrillConfig {
   timerLimit: TimerLimit;
   passThreshold?: number; // e.g. 0.8 for test-out
   introItems?: KanaItem[]; // guided introduction cards shown before quiz starts
+  scope?: string; // e.g. 'hiragana-basic' for per-test best records
 }
 
 export interface CharStat {
@@ -83,15 +84,70 @@ export interface CharStat {
   wrong: number;
 }
 
+export interface DailyActivity {
+  xp: number;
+  answers: number;
+  correct: number;
+  sessions: number;
+}
+
+export type SessionKind =
+  | 'lesson'
+  | 'custom'
+  | 'testout'
+  | 'retry'
+  | 'writing-test'
+  | 'speed-typing'
+  | 'vocab-quiz';
+
+export interface SessionRecord {
+  id: string;
+  kind: SessionKind;
+  title: string;
+  subtitle?: string;
+  timestamp: number;
+  score: number;
+  total: number;
+  accuracy: number;
+  passed: boolean;
+  xpEarned: number;
+  durationMs: number;
+  kpm?: number;
+  avgWritingScore?: number;
+  scope?: string;
+}
+
+export interface TestBestRecord {
+  key: string;
+  kind: SessionKind;
+  scope: string;
+  title: string;
+  bestAccuracy: number;
+  bestScore: number;
+  total: number;
+  bestKpm?: number;
+  bestAvgWritingScore?: number;
+  bestDurationMs?: number;
+  attempts: number;
+  passedCount: number;
+  lastTimestamp: number;
+}
+
 export interface UserProgress {
   xp: number;
   dailyXp: number;
   streak: number;
   bestStreak: number;
+  dayStreak: number;
+  bestDayStreak: number;
   lastPracticeDate: string | null;
   masteredRows: Record<string, boolean>; // key: `${script}:${rowId}`
   completedLessons: string[];
   charStats: Record<string, CharStat>; // key: `${script}:${char}`
+  vocabStats: Record<string, CharStat>; // key: vocab item id
+  dailyHistory: Record<string, DailyActivity>; // key: YYYY-MM-DD
+  sessionHistory: SessionRecord[]; // newest first, capped at 100
+  testRecords: Record<string, TestBestRecord>; // key: `${kind}:${scope}`
   selectedScript: KanaScript;
   activeLessonId: string;
   soundEnabled: boolean;
@@ -105,7 +161,7 @@ export interface UserProgress {
   vocabDeliveryModes: VocabDeliveryMode[];
 }
 
-export type AppView = 'learn' | 'vocab' | 'chart' | 'path' | 'testout';
+export type AppView = 'learn' | 'vocab' | 'chart' | 'path' | 'progress' | 'testout';
 
 export interface VocabCategory {
   id: string;

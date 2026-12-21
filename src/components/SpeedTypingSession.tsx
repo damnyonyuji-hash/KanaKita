@@ -43,6 +43,7 @@ interface SpeedTypingSessionProps {
     correct: number;
     skipped: number;
     bonusXp: number;
+    elapsedSec: number;
   }) => void;
   onExit: () => void;
 }
@@ -180,6 +181,7 @@ export function SpeedTypingSession({
         correct: finalCorrect,
         skipped: finalSkipped,
         bonusXp,
+        elapsedSec: Math.round(secs),
       });
     },
     [bestKpm, hasLimit, onFinishSession, soundEnabled]

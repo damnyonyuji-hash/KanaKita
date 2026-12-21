@@ -31,7 +31,11 @@ interface VocabQuizSessionProps {
   showRomaji: boolean;
   onToggleSound: () => void;
   onAnswer: (item: VocabItem, correct: boolean, xpEarned: number, newStreak: number) => void;
-  onComplete: (passedIds: string[], bonusXp: number) => void;
+  onComplete: (
+    passedIds: string[],
+    bonusXp: number,
+    summary: { correctCount: number; totalCount: number; durationMs: number }
+  ) => void;
   onExit: () => void;
 }
 
@@ -72,6 +76,7 @@ export function VocabQuizSession({
   const typingAdvanceTimerRef = useRef<number | null>(null);
   const typingShakeTimerRef = useRef<number | null>(null);
   const isComposingRef = useRef(false);
+  const sessionStartRef = useRef<number>(Date.now());
 
   const current = config.questions[index];
   const answered = selectedId !== null;
@@ -83,6 +88,7 @@ export function VocabQuizSession({
 
   const finishIntro = useCallback(() => {
     playTapSound(soundEnabled);
+    sessionStartRef.current = Date.now();
     setIntroDone(true);
   }, [soundEnabled]);
 
@@ -144,11 +150,18 @@ export function VocabQuizSession({
 
   const finishWithResults = useCallback(
     (finalResults: { q: VocabQuizQuestion; correct: boolean }[]) => {
-      const correctIds = finalResults.filter((r) => r.correct).map((r) => r.q.target.id);
-      const passed = correctIds.length / Math.max(config.questions.length, 1) >= 0.7;
+      const correctResults = finalResults.filter((r) => r.correct);
+      const correctIds = correctResults.map((r) => r.q.target.id);
+      const totalCount = Math.max(config.questions.length, finalResults.length, 1);
+      const passed = correctResults.length / totalCount >= 0.7;
       const bonusXp = passed ? 25 : 0;
+      const durationMs = Date.now() - sessionStartRef.current;
       playCompleteSound(passed, soundEnabled);
-      onComplete(correctIds, bonusXp);
+      onComplete(correctIds, bonusXp, {
+        correctCount: correctResults.length,
+        totalCount,
+        durationMs,
+      });
       setFinished(true);
     },
     [config.questions.length, soundEnabled, onComplete]

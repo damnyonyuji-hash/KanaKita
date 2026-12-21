@@ -291,6 +291,7 @@ export function createTestOutDrill(
     questions,
     timerLimit,
     passThreshold: 0.8,
+    scope,
   };
 }
 
@@ -393,5 +394,6 @@ export function createWritingTestDrill(
     questions,
     timerLimit: 0,
     passThreshold: 0.7,
+    scope: `${scope}:${hideGuide ? 'blind' : 'guided'}`,
   };
 }

@@ -13,7 +13,9 @@ import {
   KanaItem,
   KanaScript,
   LessonDef,
+  SessionRecord,
   SpeedTypingConfig,
+  SpeedTypingScope,
   TimerLimit,
   UserProgress,
   VocabDeliveryMode,
@@ -28,7 +30,15 @@ import {
   createTestOutDrill,
   createWritingTestDrill,
 } from './utils/drillGenerator';
-import { getTodayKey, loadProgress, saveProgress } from './utils/storage';
+import {
+  appendSessionAndRecord,
+  computeDayStreakUpdate,
+  getTodayKey,
+  loadProgress,
+  resetProgressStorage,
+  saveProgress,
+  updateDailyHistory,
+} from './utils/storage';
 import { TopBar } from './components/TopBar';
 import { LessonHubView } from './components/LessonHubView';
 import { DrillSession } from './components/DrillSession';
@@ -39,6 +49,16 @@ import { TestOutView, TestScope, WritingTestScope } from './components/TestOutVi
 import { SpeedTypingSession } from './components/SpeedTypingSession';
 import { VocabHubView } from './components/VocabHubView';
 import { VocabQuizSession } from './components/VocabQuizSession';
+import { ProgressView } from './components/ProgressView';
+
+const SPEED_SCOPE_LABELS: Record<SpeedTypingScope, string> = {
+  'hiragana-basic': 'Hiragana Dasar',
+  'katakana-basic': 'Katakana Dasar',
+  'dakuten-yoon': 'Dakuten & Yōon',
+  'hiragana-all': 'Hiragana Lengkap',
+  'katakana-all': 'Katakana Lengkap',
+  mixed: 'Campuran',
+};
 
 interface FinishedDrill {
   config: ActiveDrillConfig;
@@ -219,21 +239,60 @@ export default function App() {
   );
 
   const handleFinishSpeedTyping = useCallback(
-    (summary: { kpm: number; correct: number; skipped: number; bonusXp: number }) => {
+    (summary: {
+      kpm: number;
+      correct: number;
+      skipped: number;
+      bonusXp: number;
+      elapsedSec: number;
+    }) => {
       const today = getTodayKey();
-      setProgress((prev) => ({
-        ...prev,
-        xp: prev.xp + summary.bonusXp,
-        dailyXp:
-          prev.lastPracticeDate === today
-            ? prev.dailyXp + summary.bonusXp
-            : summary.bonusXp,
-        lastPracticeDate: today,
-        bestKpm:
-          summary.correct >= 3 ? Math.max(prev.bestKpm || 0, summary.kpm) : prev.bestKpm || 0,
-      }));
+      const scope = activeSpeedTyping?.scope ?? 'hiragana-basic';
+      const duration = activeSpeedTyping?.duration ?? 60;
+      const total = Math.max(summary.correct + summary.skipped, 0);
+      const accuracy = total > 0 ? Math.round((summary.correct / total) * 100) : 0;
+      const durationLabel = duration > 0 ? `${duration} dtk` : 'Santai';
+      const rec: SessionRecord = {
+        id: `speed-${Date.now()}`,
+        kind: 'speed-typing',
+        title: `Ketik Cepat ${SPEED_SCOPE_LABELS[scope]} (${durationLabel})`,
+        timestamp: Date.now(),
+        score: summary.correct,
+        total,
+        accuracy,
+        passed: summary.correct >= 3,
+        xpEarned: summary.bonusXp,
+        durationMs: Math.max(summary.elapsedSec, 1) * 1000,
+        kpm: summary.kpm,
+        scope: `${scope}:${duration}`,
+      };
+
+      setProgress((prev) => {
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        const { sessionHistory, testRecords } = appendSessionAndRecord(prev, rec);
+        return {
+          ...prev,
+          xp: prev.xp + summary.bonusXp,
+          dailyXp:
+            prev.lastPracticeDate === today
+              ? prev.dailyXp + summary.bonusXp
+              : summary.bonusXp,
+          ...streakUpdate,
+          lastPracticeDate: today,
+          bestKpm:
+            summary.correct >= 3
+              ? Math.max(prev.bestKpm || 0, summary.kpm)
+              : prev.bestKpm || 0,
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: summary.bonusXp,
+            sessions: total > 0 ? 1 : 0,
+          }),
+          sessionHistory: total > 0 ? sessionHistory : prev.sessionHistory || [],
+          testRecords: total > 0 ? testRecords : prev.testRecords || {},
+        };
+      });
     },
-    []
+    [activeSpeedTyping]
   );
 
   const handleToggleVocabMastered = useCallback((vocabId: string, mastered: boolean) => {
@@ -276,34 +335,90 @@ export default function App() {
   );
 
   const handleVocabQuizAnswer = useCallback(
-    (_item: VocabItem, _correct: boolean, xpEarned: number, newStreak: number) => {
+    (item: VocabItem, correct: boolean, xpEarned: number, newStreak: number) => {
       const today = getTodayKey();
-      setProgress((prev) => ({
-        ...prev,
-        xp: prev.xp + xpEarned,
-        dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + xpEarned : xpEarned,
-        streak: newStreak,
-        bestStreak: Math.max(prev.bestStreak, newStreak),
-        lastPracticeDate: today,
-      }));
+      setProgress((prev) => {
+        const existing = (prev.vocabStats || {})[item.id] || { correct: 0, wrong: 0 };
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        return {
+          ...prev,
+          xp: prev.xp + xpEarned,
+          dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + xpEarned : xpEarned,
+          streak: newStreak,
+          bestStreak: Math.max(prev.bestStreak, newStreak),
+          ...streakUpdate,
+          lastPracticeDate: today,
+          vocabStats: {
+            ...(prev.vocabStats || {}),
+            [item.id]: {
+              correct: existing.correct + (correct ? 1 : 0),
+              wrong: existing.wrong + (correct ? 0 : 1),
+            },
+          },
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: xpEarned,
+            answers: 1,
+            correct: correct ? 1 : 0,
+          }),
+        };
+      });
     },
     []
   );
 
-  const handleVocabQuizComplete = useCallback((passedIds: string[], bonusXp: number) => {
-    const today = getTodayKey();
-    setProgress((prev) => {
-      const nextMastered = new Set(prev.masteredVocab || []);
-      passedIds.forEach((id) => nextMastered.add(id));
-      return {
-        ...prev,
-        xp: prev.xp + bonusXp,
-        dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + bonusXp : bonusXp,
-        lastPracticeDate: today,
-        masteredVocab: Array.from(nextMastered),
+  const handleVocabQuizComplete = useCallback(
+    (
+      passedIds: string[],
+      bonusXp: number,
+      summary: { correctCount: number; totalCount: number; durationMs: number }
+    ) => {
+      const today = getTodayKey();
+      const quizTitle = activeVocabQuiz?.title || 'Kuis Kosakata N5';
+      const scope = quizTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const accuracy = Math.round(
+        (summary.correctCount / Math.max(summary.totalCount, 1)) * 100
+      );
+      const passed = accuracy >= 70;
+      const rec: SessionRecord = {
+        id: `vocab-${Date.now()}`,
+        kind: 'vocab-quiz',
+        title: quizTitle,
+        timestamp: Date.now(),
+        score: summary.correctCount,
+        total: summary.totalCount,
+        accuracy,
+        passed,
+        xpEarned: bonusXp,
+        durationMs: summary.durationMs,
+        scope,
       };
-    });
-  }, []);
+
+      setProgress((prev) => {
+        const nextMastered = new Set(prev.masteredVocab || []);
+        passedIds.forEach((id) => nextMastered.add(id));
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        const { sessionHistory, testRecords } = appendSessionAndRecord(prev, rec);
+        return {
+          ...prev,
+          xp: prev.xp + bonusXp,
+          dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + bonusXp : bonusXp,
+          ...streakUpdate,
+          lastPracticeDate: today,
+          masteredVocab: Array.from(nextMastered),
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: bonusXp,
+            sessions: 1,
+          }),
+          sessionHistory,
+          testRecords,
+        };
+      });
+    },
+    [activeVocabQuiz]
+  );
 
   const handleRecordAnswer = useCallback(
     (item: KanaItem, correct: boolean, xpEarned: number, newStreak: number) => {
@@ -311,12 +426,14 @@ export default function App() {
       const statKey = `${item.script}:${item.char}`;
       setProgress((prev) => {
         const existing = prev.charStats[statKey] || { correct: 0, wrong: 0 };
+        const streakUpdate = computeDayStreakUpdate(prev, today);
         return {
           ...prev,
           xp: prev.xp + xpEarned,
           dailyXp: prev.lastPracticeDate === today ? prev.dailyXp + xpEarned : xpEarned,
           streak: newStreak,
           bestStreak: Math.max(prev.bestStreak, newStreak),
+          ...streakUpdate,
           lastPracticeDate: today,
           charStats: {
             ...prev.charStats,
@@ -325,6 +442,11 @@ export default function App() {
               wrong: existing.wrong + (correct ? 0 : 1),
             },
           },
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: xpEarned,
+            answers: 1,
+            correct: correct ? 1 : 0,
+          }),
         };
       });
     },
@@ -335,9 +457,12 @@ export default function App() {
     (records: DrillAnswerRecord[], elapsedMs: number) => {
       if (!activeDrill) return;
 
+      const today = getTodayKey();
       const firstPass = records.filter((r) => !r.question.isRetry);
       const correctCount = firstPass.filter((r) => r.correct).length;
+      const totalCount = Math.max(firstPass.length, 1);
       const accuracy = firstPass.length > 0 ? correctCount / firstPass.length : 0;
+      const accuracyPct = Math.round(accuracy * 100);
       const isTestOut = activeDrill.kind === 'testout';
       const isWritingTest = activeDrill.kind === 'writing-test';
       const passed = isTestOut || isWritingTest
@@ -346,35 +471,94 @@ export default function App() {
 
       playCompleteSound(passed, progress.soundEnabled);
 
-      if (passed && activeDrill.rowKeys && activeDrill.rowKeys.length > 0) {
-        setProgress((prev) => {
-          const nextMastered = { ...prev.masteredRows };
-          // Only mark all rows mastered on full test-out or lesson/custom drills
+      const writingScores = firstPass
+        .map((r) => r.writingScore)
+        .filter((s): s is number => typeof s === 'number');
+      const avgWritingScore =
+        writingScores.length > 0
+          ? Math.round(
+              writingScores.reduce((acc, s) => acc + s, 0) / writingScores.length
+            )
+          : undefined;
+
+      const answerXp = records.reduce((acc, r) => acc + r.xpEarned, 0);
+      const shouldAwardBonus =
+        passed && activeDrill.rowKeys && activeDrill.rowKeys.length > 0;
+      const bonusXp = shouldAwardBonus
+        ? isTestOut
+          ? 50
+          : isWritingTest
+          ? 35
+          : 20
+        : 0;
+
+      const rec: SessionRecord = {
+        id: `drill-${Date.now()}`,
+        kind: activeDrill.kind,
+        title: activeDrill.title,
+        subtitle: activeDrill.subtitle,
+        timestamp: Date.now(),
+        score: correctCount,
+        total: totalCount,
+        accuracy: accuracyPct,
+        passed,
+        xpEarned: answerXp + bonusXp,
+        durationMs: elapsedMs,
+        avgWritingScore,
+        scope: activeDrill.scope,
+      };
+
+      setProgress((prev) => {
+        const nextMastered = { ...prev.masteredRows };
+        const nextCompleted = new Set(prev.completedLessons);
+
+        if (shouldAwardBonus && activeDrill.rowKeys) {
           if (!isWritingTest) {
-            activeDrill.rowKeys?.forEach((k) => {
+            activeDrill.rowKeys.forEach((k) => {
               nextMastered[k] = true;
             });
           }
-          const nextCompleted = new Set(prev.completedLessons);
           if (activeDrill.lessonId) {
             nextCompleted.add(activeDrill.lessonId);
           }
-          const bonusXp = isTestOut ? 50 : isWritingTest ? 35 : 20;
-          return {
-            ...prev,
-            xp: prev.xp + bonusXp,
-            dailyXp: prev.dailyXp + bonusXp,
-            masteredRows: nextMastered,
-            completedLessons: Array.from(nextCompleted),
-          };
-        });
-      }
+        }
+
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        const { sessionHistory, testRecords } = appendSessionAndRecord(prev, rec);
+
+        return {
+          ...prev,
+          xp: prev.xp + bonusXp,
+          dailyXp:
+            prev.lastPracticeDate === today ? prev.dailyXp + bonusXp : bonusXp,
+          ...streakUpdate,
+          lastPracticeDate: today,
+          masteredRows: nextMastered,
+          completedLessons: Array.from(nextCompleted),
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: bonusXp,
+            sessions: 1,
+          }),
+          sessionHistory,
+          testRecords,
+        };
+      });
 
       setFinishedDrill({ config: activeDrill, records, elapsedMs });
       setActiveDrill(null);
     },
     [activeDrill, progress.soundEnabled]
   );
+
+  const handleResetProgress = useCallback(() => {
+    const fresh = resetProgressStorage();
+    setProgress(fresh);
+    setFinishedDrill(null);
+    setActiveDrill(null);
+    setActiveSpeedTyping(null);
+    setActiveVocabQuiz(null);
+    setActiveView('learn');
+  }, []);
 
   const handleRetryMissed = useCallback(
     (missedItems: KanaItem[]) => {
@@ -553,11 +737,28 @@ export default function App() {
         />
       )}
 
+      {activeView === 'progress' && (
+        <ProgressView
+          progress={progress}
+          onNavigate={(view) => {
+            playTapSound(progress.soundEnabled);
+            setActiveView(view);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onStartTest={handleStartTestOut}
+          onStartSpeedTyping={handleStartSpeedTyping}
+          onStartWritingTest={handleStartWritingTest}
+          onRetryWeakKana={handleRetryMissed}
+          onResetProgress={handleResetProgress}
+        />
+      )}
+
       {activeView === 'testout' && (
         <TestOutView
           timerLimit={progress.timerLimit}
           soundEnabled={progress.soundEnabled}
           bestKpm={progress.bestKpm || 0}
+          testRecords={progress.testRecords || {}}
           kanaDeliveryModes={progress.kanaDeliveryModes}
           onToggleKanaMode={handleToggleKanaMode}
           onSelectTimer={handleSetTimerLimit}
