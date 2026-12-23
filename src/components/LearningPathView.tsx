@@ -5,6 +5,7 @@ import {
   getLessonsByScriptAndGroup,
 } from '../data/kana';
 import { ALL_VOCAB_N5, VOCAB_CATEGORIES } from '../data/vocabN5';
+import { ALL_GRAMMAR_N5, GRAMMAR_CATEGORIES } from '../data/grammarN5';
 import { KanaGroup, KanaScript, LessonDef, UserProgress } from '../types';
 import { getRowAccuracy } from '../utils/storage';
 
@@ -13,6 +14,7 @@ interface LearningPathViewProps {
   onStartLesson: (lesson: LessonDef) => void;
   onOpenTestOut: () => void;
   onOpenVocab: () => void;
+  onOpenGrammar: () => void;
 }
 
 interface StageSectionDef {
@@ -59,10 +61,17 @@ export function LearningPathView({
   onStartLesson,
   onOpenTestOut,
   onOpenVocab,
+  onOpenGrammar,
 }: LearningPathViewProps) {
   const vocabMastered = (progress.masteredVocab || []).length;
   const vocabTotal = ALL_VOCAB_N5.length;
   const vocabPercent = Math.round((vocabMastered / Math.max(vocabTotal, 1)) * 100);
+
+  const grammarMastered = (progress.masteredGrammar || []).length;
+  const grammarTotal = ALL_GRAMMAR_N5.length;
+  const grammarPercent = Math.round(
+    (grammarMastered / Math.max(grammarTotal, 1)) * 100
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
@@ -219,6 +228,48 @@ export function LearningPathView({
               </p>
               <p className="mt-1 text-xs text-[#5D665F]">
                 Salam, angka, waktu, orang, benda, makanan, tempat, kata kerja, kata sifat &amp; kata tanya
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B733E] text-white">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        </section>
+
+        {/* Active Stage 6: Bunpō & Pola Kalimat JLPT N5 */}
+        <section>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#1D231F]">
+                Tahap 6. Bunpō &amp; Pola Kalimat N5
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5D665F]">
+                {grammarTotal} partikel &amp; pola kalimat inti dalam {GRAMMAR_CATEGORIES.length} topik lengkap dengan contoh audio &amp; kuis
+              </p>
+            </div>
+            <span className="text-xs font-bold tabular-nums text-[#0B733E]">
+              {grammarMastered}/{grammarTotal} hafal · {grammarPercent}%
+            </span>
+          </div>
+
+          <div className="mb-5 h-2 w-full overflow-hidden rounded-full bg-[#ECE7DC]">
+            <div
+              className="h-full rounded-full bg-[#0B733E] transition-all duration-300"
+              style={{ width: `${grammarPercent}%` }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenGrammar}
+            className="btn-tactile flex w-full items-center justify-between gap-4 rounded-2xl border border-[#C6E6D4] bg-[#F5FBF7] px-5 py-4 text-left transition-colors hover:border-[#0B733E]"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[#1D231F]">
+                Buka Modul Bunpō &amp; Pola Kalimat N5
+              </p>
+              <p className="mt-1 text-xs text-[#5D665F]">
+                Partikel は, が, を, に, へ, で, と, bentuk -masu, -tai, -te kudasai, -te imasu &amp; izin
               </p>
             </div>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B733E] text-white">

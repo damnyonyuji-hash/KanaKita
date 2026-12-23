@@ -98,7 +98,8 @@ export type SessionKind =
   | 'retry'
   | 'writing-test'
   | 'speed-typing'
-  | 'vocab-quiz';
+  | 'vocab-quiz'
+  | 'grammar-quiz';
 
 export interface SessionRecord {
   id: string;
@@ -145,6 +146,7 @@ export interface UserProgress {
   completedLessons: string[];
   charStats: Record<string, CharStat>; // key: `${script}:${char}`
   vocabStats: Record<string, CharStat>; // key: vocab item id
+  grammarStats: Record<string, CharStat>; // key: grammar item id
   dailyHistory: Record<string, DailyActivity>; // key: YYYY-MM-DD
   sessionHistory: SessionRecord[]; // newest first, capped at 100
   testRecords: Record<string, TestBestRecord>; // key: `${kind}:${scope}`
@@ -155,6 +157,7 @@ export interface UserProgress {
   questionCountPref: 10 | 17 | 25;
   bestKpm: number;
   masteredVocab: string[];
+  masteredGrammar: string[];
   showVocabRomaji: boolean;
   showVocabKanji: boolean;
   kanaDeliveryModes: KanaDeliveryMode[];
@@ -215,5 +218,63 @@ export interface SpeedTypingConfig {
   duration: SpeedTypingDuration;
   speakOnCorrect: boolean;
   customItems?: KanaItem[];
+}
+
+export interface GrammarCategory {
+  id: string;
+  order: number;
+  title: string;
+  subtitle: string;
+  sampleJp: string;
+}
+
+export interface GrammarExample {
+  jp: string;
+  kana: string;
+  romaji: string;
+  id: string;
+}
+
+export interface GrammarQuizSource {
+  prompt: string;
+  blankSentence: string;
+  blankKana: string;
+  blankRomaji: string;
+  meaningId: string;
+  options: string[];
+  correctAnswer: string;
+  hint: string;
+  explanation: string;
+  completedJp: string;
+  completedKana: string;
+}
+
+export interface GrammarItem {
+  id: string;
+  categoryId: string;
+  pattern: string;
+  badge: string;
+  title: string;
+  summary: string;
+  structure: string;
+  explanation: string;
+  tip: string;
+  examples: GrammarExample[];
+  quizzes: GrammarQuizSource[];
+}
+
+export interface GrammarQuizQuestion {
+  id: string;
+  grammar: GrammarItem;
+  quiz: GrammarQuizSource;
+  shuffledOptions: string[];
+}
+
+export interface GrammarQuizConfig {
+  title: string;
+  subtitle: string;
+  items: GrammarItem[];
+  questions: GrammarQuizQuestion[];
+  introItems?: GrammarItem[];
 }
 

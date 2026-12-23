@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ALL_KANA, getKanaByGroup } from '../data/kana';
 import { ALL_VOCAB_N5, VOCAB_CATEGORIES, getVocabByCategory } from '../data/vocabN5';
+import { ALL_GRAMMAR_N5, GRAMMAR_CATEGORIES, getGrammarByCategory } from '../data/grammarN5';
 import {
   AppView,
   KanaItem,
@@ -40,6 +41,7 @@ import { TestScope, WritingTestScope } from './TestOutView';
 interface ProgressViewProps {
   progress: UserProgress;
   onNavigate: (view: AppView) => void;
+  onOpenN5Tab?: (tab: 'vocab' | 'grammar') => void;
   onStartTest: (scope: TestScope) => void;
   onStartSpeedTyping: (config: SpeedTypingConfig) => void;
   onStartWritingTest: (scope: WritingTestScope, hideGuide: boolean) => void;
@@ -47,14 +49,21 @@ interface ProgressViewProps {
   onResetProgress: () => void;
 }
 
-type RecordFilter = 'all' | 'testout' | 'speed-typing' | 'writing-test' | 'vocab-quiz';
+type RecordFilter =
+  | 'all'
+  | 'testout'
+  | 'speed-typing'
+  | 'writing-test'
+  | 'vocab-quiz'
+  | 'grammar-quiz';
 
 const FILTER_TABS: { id: RecordFilter; label: string }[] = [
   { id: 'all', label: 'Semua' },
   { id: 'testout', label: 'Tes Pilihan' },
   { id: 'speed-typing', label: 'Ketik Cepat' },
   { id: 'writing-test', label: 'Menulis' },
-  { id: 'vocab-quiz', label: 'Kuis N5' },
+  { id: 'vocab-quiz', label: 'Kotoba N5' },
+  { id: 'grammar-quiz', label: 'Bunpō N5' },
 ];
 
 const SHORT_DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -126,9 +135,15 @@ function getKindMeta(kind: SessionKind): {
       };
     case 'vocab-quiz':
       return {
-        label: 'Kuis N5',
+        label: 'Kotoba N5',
         icon: BookA,
         badgeClass: 'bg-[#FCE7F3] text-[#9D174D]',
+      };
+    case 'grammar-quiz':
+      return {
+        label: 'Bunpō N5',
+        icon: BookOpen,
+        badgeClass: 'bg-[#E0F2FE] text-[#075985]',
       };
     case 'retry':
       return {
@@ -154,6 +169,7 @@ function getKindMeta(kind: SessionKind): {
 export function ProgressView({
   progress,
   onNavigate,
+  onOpenN5Tab,
   onStartTest,
   onStartSpeedTyping,
   onStartWritingTest,
@@ -168,7 +184,7 @@ export function ProgressView({
   const today = getTodayKey();
   const levelInfo = getLevelInfo(progress.xp);
 
-  // Aggregate overall accuracy across Kana and N5 Vocab
+  // Aggregate overall accuracy across Kana, N5 Vocab, and N5 Grammar
   const overallStats = useMemo(() => {
     let correct = 0;
     let wrong = 0;
@@ -180,10 +196,14 @@ export function ProgressView({
       correct += s.correct;
       wrong += s.wrong;
     });
+    Object.values(progress.grammarStats || {}).forEach((s) => {
+      correct += s.correct;
+      wrong += s.wrong;
+    });
     const total = correct + wrong;
     const accuracy = total > 0 ? Math.round((correct / total) * 100) : null;
     return { correct, wrong, total, accuracy };
-  }, [progress.charStats, progress.vocabStats]);
+  }, [progress.charStats, progress.vocabStats, progress.grammarStats]);
 
   // Script & N5 mastery breakdowns
   const masteryBreakdown = useMemo(() => {
@@ -214,6 +234,14 @@ export function ProgressView({
       return words.length > 0 && words.every((w) => masteredVocabSet.has(w.id));
     }).length;
 
+    const masteredGrammarSet = new Set(progress.masteredGrammar || []);
+    const grammarDone = ALL_GRAMMAR_N5.filter((g) => masteredGrammarSet.has(g.id)).length;
+    const grammarTotal = ALL_GRAMMAR_N5.length;
+    const grammarCategoriesCompleted = GRAMMAR_CATEGORIES.filter((cat) => {
+      const patterns = getGrammarByCategory(cat.id);
+      return patterns.length > 0 && patterns.every((p) => masteredGrammarSet.has(p.id));
+    }).length;
+
     return {
       hira: {
         allDone: hiraAllDone,
@@ -242,8 +270,15 @@ export function ProgressView({
         categoriesCompleted,
         categoriesTotal: VOCAB_CATEGORIES.length,
       },
+      grammar: {
+        done: grammarDone,
+        total: grammarTotal,
+        pct: Math.round((grammarDone / Math.max(grammarTotal, 1)) * 100),
+        categoriesCompleted: grammarCategoriesCompleted,
+        categoriesTotal: GRAMMAR_CATEGORIES.length,
+      },
     };
-  }, [progress.masteredRows, progress.masteredVocab]);
+  }, [progress.masteredRows, progress.masteredVocab, progress.masteredGrammar]);
 
   // Last 14 days activity data
   const recentDays = useMemo(() => {
@@ -456,11 +491,12 @@ export function ProgressView({
           </h2>
           <p className="text-xs font-medium text-[#7A827C] tabular-nums">
             {totalMasteredAll}/{totalKanaAll} kana · {masteryBreakdown.vocab.done}/
-            {masteryBreakdown.vocab.total} kosakata N5
+            {masteryBreakdown.vocab.total} kotoba · {masteryBreakdown.grammar.done}/
+            {masteryBreakdown.grammar.total} bunpō
           </p>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Hiragana */}
           <div className="rounded-2xl border border-[#EFECE3] bg-[#FAF8F3] p-4">
             <div className="flex items-center justify-between">
@@ -563,10 +599,58 @@ export function ProgressView({
 
             <button
               type="button"
-              onClick={() => onNavigate('vocab')}
+              onClick={() =>
+                onOpenN5Tab ? onOpenN5Tab('vocab') : onNavigate('vocab')
+              }
               className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#0B733E] hover:underline"
             >
-              Buka kosakata N5
+              Buka kotoba N5
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Bunpo N5 */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[#EFECE3] bg-[#FAF8F3] p-4">
+            <div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#075985]">
+                    <BookOpen className="h-4 w-4" />
+                  </span>
+                  <p className="text-sm font-extrabold text-[#1D231F]">Bunpō N5</p>
+                </div>
+                <span className="text-sm font-extrabold tabular-nums text-[#075985]">
+                  {masteryBreakdown.grammar.pct}%
+                </span>
+              </div>
+              <div className="mt-3">
+                <div className="flex justify-between text-[11px] font-medium text-[#5D665F] tabular-nums">
+                  <span>Pola dikuasai</span>
+                  <span>
+                    {masteryBreakdown.grammar.done}/{masteryBreakdown.grammar.total}
+                  </span>
+                </div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#E8E3D9]">
+                  <div
+                    className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
+                    style={{ width: `${masteryBreakdown.grammar.pct}%` }}
+                  />
+                </div>
+                <p className="mt-2.5 text-[11px] text-[#5D665F]">
+                  {masteryBreakdown.grammar.categoriesCompleted} dari{' '}
+                  {masteryBreakdown.grammar.categoriesTotal} topik selesai penuh.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onOpenN5Tab ? onOpenN5Tab('grammar') : onNavigate('vocab')
+              }
+              className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#0B733E] hover:underline"
+            >
+              Buka bunpō N5
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>

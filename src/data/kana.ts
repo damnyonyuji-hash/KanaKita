@@ -576,15 +576,8 @@ export const PRAISE_WRONG = [
   { jp: '大丈夫！', id: 'Tidak apa-apa, pelan-pelan saja.' },
 ];
 
-// Roadmap preview for upcoming curriculum stages beyond Kana
+// Roadmap preview for upcoming curriculum stages beyond Kana, Kotoba & Bunpō N5
 export const UPCOMING_STAGES = [
-  {
-    id: 'stage-grammar',
-    number: 6,
-    title: 'Partikel & Pola Kalimat',
-    subtitle: 'Memahami は, が, を, に, で dan kalimat dasar',
-    itemCount: '18 pola',
-  },
   {
     id: 'stage-kanji',
     number: 7,

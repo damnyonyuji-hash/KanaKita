@@ -8,7 +8,7 @@ interface TopBarProps {
 
 const NAV_ITEMS: { id: AppView; label: string; shortLabel: string; icon: typeof BookOpen }[] = [
   { id: 'learn', label: 'Belajar', shortLabel: 'Belajar', icon: BookOpen },
-  { id: 'vocab', label: 'Kosakata N5', shortLabel: 'Kata', icon: BookA },
+  { id: 'vocab', label: 'Materi N5', shortLabel: 'N5', icon: BookA },
   { id: 'chart', label: 'Tabel Kana', shortLabel: 'Tabel', icon: Grid3X3 },
   { id: 'path', label: 'Jalur', shortLabel: 'Jalur', icon: Map },
   { id: 'progress', label: 'Progres', shortLabel: 'Progres', icon: BarChart3 },

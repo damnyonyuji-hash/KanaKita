@@ -44,6 +44,7 @@ export function getDefaultProgress(): UserProgress {
     completedLessons: [],
     charStats: {},
     vocabStats: {},
+    grammarStats: {},
     dailyHistory: {},
     sessionHistory: [],
     testRecords: {},
@@ -54,6 +55,7 @@ export function getDefaultProgress(): UserProgress {
     questionCountPref: 17,
     bestKpm: 0,
     masteredVocab: [],
+    masteredGrammar: [],
     showVocabRomaji: true,
     showVocabKanji: true,
     kanaDeliveryModes: ['choice', 'listening', 'typing', 'writing'],
@@ -114,6 +116,9 @@ export function loadProgress(): UserProgress {
       masteredVocab: Array.isArray(parsed.masteredVocab)
         ? parsed.masteredVocab
         : [],
+      masteredGrammar: Array.isArray(parsed.masteredGrammar)
+        ? parsed.masteredGrammar
+        : [],
       kanaDeliveryModes:
         Array.isArray(parsed.kanaDeliveryModes) && parsed.kanaDeliveryModes.length > 0
           ? parsed.kanaDeliveryModes
@@ -126,6 +131,10 @@ export function loadProgress(): UserProgress {
       vocabStats:
         parsed.vocabStats && typeof parsed.vocabStats === 'object'
           ? parsed.vocabStats
+          : {},
+      grammarStats:
+        parsed.grammarStats && typeof parsed.grammarStats === 'object'
+          ? parsed.grammarStats
           : {},
       dailyHistory,
       sessionHistory: Array.isArray(parsed.sessionHistory)
@@ -211,12 +220,13 @@ export function appendSessionAndRecord(
     ...(prev.testRecords || {}),
   };
 
-  // Track best records for structured exams, speed typing, writing tests, and N5 quizzes
+  // Track best records for structured exams, speed typing, writing tests, N5 vocab & grammar quizzes
   const trackable =
     record.kind === 'testout' ||
     record.kind === 'writing-test' ||
     record.kind === 'speed-typing' ||
-    record.kind === 'vocab-quiz';
+    record.kind === 'vocab-quiz' ||
+    record.kind === 'grammar-quiz';
 
   if (trackable && record.scope) {
     const key = `${record.kind}:${record.scope}`;

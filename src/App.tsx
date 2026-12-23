@@ -5,10 +5,13 @@ import {
   getLessonsByScriptAndGroup,
 } from './data/kana';
 import { createVocabQuiz } from './data/vocabN5';
+import { createGrammarQuiz } from './data/grammarN5';
 import {
   ActiveDrillConfig,
   AppView,
   DrillAnswerRecord,
+  GrammarItem,
+  GrammarQuizConfig,
   KanaDeliveryMode,
   KanaItem,
   KanaScript,
@@ -49,6 +52,8 @@ import { TestOutView, TestScope, WritingTestScope } from './components/TestOutVi
 import { SpeedTypingSession } from './components/SpeedTypingSession';
 import { VocabHubView } from './components/VocabHubView';
 import { VocabQuizSession } from './components/VocabQuizSession';
+import { GrammarHubView } from './components/GrammarHubView';
+import { GrammarQuizSession } from './components/GrammarQuizSession';
 import { ProgressView } from './components/ProgressView';
 
 const SPEED_SCOPE_LABELS: Record<SpeedTypingScope, string> = {
@@ -73,6 +78,8 @@ export default function App() {
   const [finishedDrill, setFinishedDrill] = useState<FinishedDrill | null>(null);
   const [activeSpeedTyping, setActiveSpeedTyping] = useState<SpeedTypingConfig | null>(null);
   const [activeVocabQuiz, setActiveVocabQuiz] = useState<VocabQuizConfig | null>(null);
+  const [activeGrammarQuiz, setActiveGrammarQuiz] = useState<GrammarQuizConfig | null>(null);
+  const [n5Tab, setN5Tab] = useState<'vocab' | 'grammar'>('vocab');
 
   useEffect(() => {
     saveProgress(progress);
@@ -327,11 +334,127 @@ export default function App() {
       setFinishedDrill(null);
       setActiveDrill(null);
       setActiveSpeedTyping(null);
+      setActiveGrammarQuiz(null);
       setActiveVocabQuiz(
         createVocabQuiz(title, subtitle, items, count, progress.vocabDeliveryModes)
       );
     },
     [progress.soundEnabled, progress.vocabDeliveryModes]
+  );
+
+  const handleToggleGrammarMastered = useCallback(
+    (grammarId: string, mastered: boolean) => {
+      setProgress((prev) => {
+        const next = new Set(prev.masteredGrammar || []);
+        if (mastered) next.add(grammarId);
+        else next.delete(grammarId);
+        return { ...prev, masteredGrammar: Array.from(next) };
+      });
+    },
+    []
+  );
+
+  const handleStartGrammarQuiz = useCallback(
+    (title: string, subtitle: string, items: GrammarItem[], count = 10) => {
+      playTapSound(progress.soundEnabled);
+      setFinishedDrill(null);
+      setActiveDrill(null);
+      setActiveSpeedTyping(null);
+      setActiveVocabQuiz(null);
+      setActiveGrammarQuiz(createGrammarQuiz(title, subtitle, items, count));
+    },
+    [progress.soundEnabled]
+  );
+
+  const handleGrammarQuizAnswer = useCallback(
+    (item: GrammarItem, correct: boolean, xpEarned: number, newStreak: number) => {
+      const today = getTodayKey();
+      setProgress((prev) => {
+        const existing = (prev.grammarStats || {})[item.id] || {
+          correct: 0,
+          wrong: 0,
+        };
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        return {
+          ...prev,
+          xp: prev.xp + xpEarned,
+          dailyXp:
+            prev.lastPracticeDate === today ? prev.dailyXp + xpEarned : xpEarned,
+          streak: newStreak,
+          bestStreak: Math.max(prev.bestStreak, newStreak),
+          ...streakUpdate,
+          lastPracticeDate: today,
+          grammarStats: {
+            ...(prev.grammarStats || {}),
+            [item.id]: {
+              correct: existing.correct + (correct ? 1 : 0),
+              wrong: existing.wrong + (correct ? 0 : 1),
+            },
+          },
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: xpEarned,
+            answers: 1,
+            correct: correct ? 1 : 0,
+          }),
+        };
+      });
+    },
+    []
+  );
+
+  const handleGrammarQuizComplete = useCallback(
+    (
+      passedIds: string[],
+      bonusXp: number,
+      summary: { correctCount: number; totalCount: number; durationMs: number }
+    ) => {
+      const today = getTodayKey();
+      const quizTitle = activeGrammarQuiz?.title || 'Kuis Bunpō N5';
+      const scope = quizTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const accuracy = Math.round(
+        (summary.correctCount / Math.max(summary.totalCount, 1)) * 100
+      );
+      const passed = accuracy >= 70;
+      const rec: SessionRecord = {
+        id: `grammar-${Date.now()}`,
+        kind: 'grammar-quiz',
+        title: quizTitle,
+        timestamp: Date.now(),
+        score: summary.correctCount,
+        total: summary.totalCount,
+        accuracy,
+        passed,
+        xpEarned: bonusXp,
+        durationMs: summary.durationMs,
+        scope,
+      };
+
+      setProgress((prev) => {
+        const nextMastered = new Set(prev.masteredGrammar || []);
+        passedIds.forEach((id) => nextMastered.add(id));
+        const streakUpdate = computeDayStreakUpdate(prev, today);
+        const { sessionHistory, testRecords } = appendSessionAndRecord(prev, rec);
+        return {
+          ...prev,
+          xp: prev.xp + bonusXp,
+          dailyXp:
+            prev.lastPracticeDate === today ? prev.dailyXp + bonusXp : bonusXp,
+          ...streakUpdate,
+          lastPracticeDate: today,
+          masteredGrammar: Array.from(nextMastered),
+          dailyHistory: updateDailyHistory(prev.dailyHistory || {}, today, {
+            xp: bonusXp,
+            sessions: 1,
+          }),
+          sessionHistory,
+          testRecords,
+        };
+      });
+    },
+    [activeGrammarQuiz]
   );
 
   const handleVocabQuizAnswer = useCallback(
@@ -557,6 +680,8 @@ export default function App() {
     setActiveDrill(null);
     setActiveSpeedTyping(null);
     setActiveVocabQuiz(null);
+    setActiveGrammarQuiz(null);
+    setN5Tab('vocab');
     setActiveView('learn');
   }, []);
 
@@ -580,6 +705,27 @@ export default function App() {
     if (idx === -1 || idx + 1 >= LESSONS.length) return undefined;
     return LESSONS[idx + 1];
   };
+
+  // Distraction-free N5 grammar (Bunpo) quiz
+  if (activeGrammarQuiz) {
+    return (
+      <GrammarQuizSession
+        config={activeGrammarQuiz}
+        initialXp={progress.xp}
+        initialStreak={progress.streak}
+        soundEnabled={progress.soundEnabled}
+        showKanji={progress.showVocabKanji ?? true}
+        showRomaji={progress.showVocabRomaji ?? true}
+        onToggleSound={handleToggleSound}
+        onAnswer={handleGrammarQuizAnswer}
+        onComplete={handleGrammarQuizComplete}
+        onExit={() => {
+          playTapSound(progress.soundEnabled);
+          setActiveGrammarQuiz(null);
+        }}
+      />
+    );
+  }
 
   // Distraction-free N5 vocabulary quiz
   if (activeVocabQuiz) {
@@ -704,7 +850,7 @@ export default function App() {
         />
       )}
 
-      {activeView === 'vocab' && (
+      {activeView === 'vocab' && n5Tab === 'vocab' && (
         <VocabHubView
           progress={progress}
           onToggleMastered={handleToggleVocabMastered}
@@ -712,6 +858,18 @@ export default function App() {
           onToggleKanji={handleToggleVocabKanji}
           onToggleVocabMode={handleToggleVocabMode}
           onStartQuiz={handleStartVocabQuiz}
+          onSwitchTab={setN5Tab}
+        />
+      )}
+
+      {activeView === 'vocab' && n5Tab === 'grammar' && (
+        <GrammarHubView
+          progress={progress}
+          onToggleMastered={handleToggleGrammarMastered}
+          onToggleRomaji={handleToggleVocabRomaji}
+          onToggleKanji={handleToggleVocabKanji}
+          onStartQuiz={handleStartGrammarQuiz}
+          onSwitchTab={setN5Tab}
         />
       )}
 
@@ -731,6 +889,13 @@ export default function App() {
           onOpenTestOut={() => setActiveView('testout')}
           onOpenVocab={() => {
             playTapSound(progress.soundEnabled);
+            setN5Tab('vocab');
+            setActiveView('vocab');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenGrammar={() => {
+            playTapSound(progress.soundEnabled);
+            setN5Tab('grammar');
             setActiveView('vocab');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -743,6 +908,12 @@ export default function App() {
           onNavigate={(view) => {
             playTapSound(progress.soundEnabled);
             setActiveView(view);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenN5Tab={(tab) => {
+            playTapSound(progress.soundEnabled);
+            setN5Tab(tab);
+            setActiveView('vocab');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onStartTest={handleStartTestOut}

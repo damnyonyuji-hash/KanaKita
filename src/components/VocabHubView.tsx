@@ -31,6 +31,7 @@ interface VocabHubViewProps {
   onToggleKanji: () => void;
   onToggleVocabMode: (mode: VocabDeliveryMode) => void;
   onStartQuiz: (title: string, subtitle: string, items: VocabItem[], count?: number) => void;
+  onSwitchTab?: (tab: 'vocab' | 'grammar') => void;
 }
 
 export function VocabHubView({
@@ -40,6 +41,7 @@ export function VocabHubView({
   onToggleKanji,
   onToggleVocabMode,
   onStartQuiz,
+  onSwitchTab,
 }: VocabHubViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [studyMode, setStudyMode] = useState<'list' | 'flashcard'>('list');
@@ -574,6 +576,28 @@ export function VocabHubView({
   // Main N5 Vocabulary Categories Hub
   return (
     <main className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-5 sm:px-6 sm:pt-9 lg:px-8 lg:pb-24">
+      {onSwitchTab && (
+        <div className="mb-5 flex w-full max-w-sm rounded-2xl bg-[#EFECE3] p-1">
+          <button
+            type="button"
+            onClick={() => playTapSound(progress.soundEnabled)}
+            className="flex-1 rounded-xl bg-white py-2 text-xs font-bold text-[#0B733E] shadow-sm transition-all sm:text-sm"
+          >
+            Kotoba N5
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playTapSound(progress.soundEnabled);
+              onSwitchTab('grammar');
+            }}
+            className="flex-1 rounded-xl py-2 text-xs font-bold text-[#5D665F] transition-all hover:text-[#1D231F] sm:text-sm"
+          >
+            Bunpō N5
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 border-b border-[#EAE5DA] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#1D231F] sm:text-3xl">
