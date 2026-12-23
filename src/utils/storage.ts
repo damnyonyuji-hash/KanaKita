@@ -1,6 +1,6 @@
 import { DailyActivity, KanaItem, SessionRecord, TestBestRecord, UserProgress } from '../types';
 
-const STORAGE_KEY = 'kanakita_progress_v1';
+export const STORAGE_KEY = 'kanakita_progress_v1';
 const MAX_SESSION_HISTORY = 100;
 
 export function getDateKey(date: Date = new Date()): string {
@@ -63,91 +63,240 @@ export function getDefaultProgress(): UserProgress {
   };
 }
 
+export function normalizeProgress(parsed: Partial<UserProgress>): UserProgress {
+  const defaults = getDefaultProgress();
+  const today = getTodayKey();
+  const yesterday = getYesterdayKey();
+  const dailyXp =
+    parsed.lastPracticeDate === today && typeof parsed.dailyXp === 'number'
+      ? parsed.dailyXp
+      : 0;
+
+  // Infer initial dayStreak for returning users before this update
+  let dayStreak = typeof parsed.dayStreak === 'number' ? parsed.dayStreak : 0;
+  if (
+    parsed.lastPracticeDate === today ||
+    parsed.lastPracticeDate === yesterday
+  ) {
+    dayStreak = Math.max(dayStreak, 1);
+  } else if (parsed.lastPracticeDate) {
+    dayStreak = 0;
+  }
+  const bestDayStreak = Math.max(
+    typeof parsed.bestDayStreak === 'number' ? parsed.bestDayStreak : 0,
+    dayStreak
+  );
+
+  const dailyHistory: Record<string, DailyActivity> =
+    parsed.dailyHistory && typeof parsed.dailyHistory === 'object'
+      ? parsed.dailyHistory
+      : {};
+
+  // Seed today's entry from existing dailyXp if returning user has no dailyHistory yet
+  if (
+    parsed.lastPracticeDate === today &&
+    dailyXp > 0 &&
+    !dailyHistory[today]
+  ) {
+    dailyHistory[today] = { xp: dailyXp, answers: 0, correct: 0, sessions: 0 };
+  }
+
+  return {
+    ...defaults,
+    ...parsed,
+    xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? Math.max(0, parsed.xp) : 0,
+    streak:
+      typeof parsed.streak === 'number' && Number.isFinite(parsed.streak)
+        ? Math.max(0, parsed.streak)
+        : 0,
+    bestStreak:
+      typeof parsed.bestStreak === 'number' && Number.isFinite(parsed.bestStreak)
+        ? Math.max(0, parsed.bestStreak)
+        : 0,
+    bestKpm:
+      typeof parsed.bestKpm === 'number' && Number.isFinite(parsed.bestKpm)
+        ? Math.max(0, parsed.bestKpm)
+        : 0,
+    selectedScript:
+      parsed.selectedScript === 'katakana' ? 'katakana' : 'hiragana',
+    activeLessonId:
+      typeof parsed.activeLessonId === 'string' && parsed.activeLessonId.length > 0
+        ? parsed.activeLessonId
+        : defaults.activeLessonId,
+    dailyXp,
+    dayStreak,
+    bestDayStreak,
+    masteredRows:
+      parsed.masteredRows && typeof parsed.masteredRows === 'object'
+        ? parsed.masteredRows
+        : {},
+    completedLessons: Array.isArray(parsed.completedLessons)
+      ? parsed.completedLessons
+      : [],
+    masteredVocab: Array.isArray(parsed.masteredVocab)
+      ? parsed.masteredVocab
+      : [],
+    masteredGrammar: Array.isArray(parsed.masteredGrammar)
+      ? parsed.masteredGrammar
+      : [],
+    kanaDeliveryModes:
+      Array.isArray(parsed.kanaDeliveryModes) && parsed.kanaDeliveryModes.length > 0
+        ? parsed.kanaDeliveryModes
+        : defaults.kanaDeliveryModes,
+    vocabDeliveryModes:
+      Array.isArray(parsed.vocabDeliveryModes) && parsed.vocabDeliveryModes.length > 0
+        ? parsed.vocabDeliveryModes
+        : defaults.vocabDeliveryModes,
+    charStats:
+      parsed.charStats && typeof parsed.charStats === 'object'
+        ? parsed.charStats
+        : {},
+    vocabStats:
+      parsed.vocabStats && typeof parsed.vocabStats === 'object'
+        ? parsed.vocabStats
+        : {},
+    grammarStats:
+      parsed.grammarStats && typeof parsed.grammarStats === 'object'
+        ? parsed.grammarStats
+        : {},
+    dailyHistory,
+    sessionHistory: Array.isArray(parsed.sessionHistory)
+      ? parsed.sessionHistory.slice(0, MAX_SESSION_HISTORY)
+      : [],
+    testRecords:
+      parsed.testRecords && typeof parsed.testRecords === 'object'
+        ? parsed.testRecords
+        : {},
+  };
+}
+
 export function loadProgress(): UserProgress {
   if (typeof window === 'undefined') return getDefaultProgress();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return getDefaultProgress();
     const parsed = JSON.parse(raw) as Partial<UserProgress>;
-    const defaults = getDefaultProgress();
-    const today = getTodayKey();
-    const yesterday = getYesterdayKey();
-    const dailyXp = parsed.lastPracticeDate === today ? parsed.dailyXp ?? 0 : 0;
-
-    // Infer initial dayStreak for returning users before this update
-    let dayStreak = typeof parsed.dayStreak === 'number' ? parsed.dayStreak : 0;
-    if (
-      parsed.lastPracticeDate === today ||
-      parsed.lastPracticeDate === yesterday
-    ) {
-      dayStreak = Math.max(dayStreak, 1);
-    } else if (parsed.lastPracticeDate) {
-      dayStreak = 0;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return getDefaultProgress();
     }
-    const bestDayStreak = Math.max(
-      typeof parsed.bestDayStreak === 'number' ? parsed.bestDayStreak : 0,
-      dayStreak
-    );
-
-    const dailyHistory: Record<string, DailyActivity> =
-      parsed.dailyHistory && typeof parsed.dailyHistory === 'object'
-        ? parsed.dailyHistory
-        : {};
-
-    // Seed today's entry from existing dailyXp if returning user has no dailyHistory yet
-    if (
-      parsed.lastPracticeDate === today &&
-      dailyXp > 0 &&
-      !dailyHistory[today]
-    ) {
-      dailyHistory[today] = { xp: dailyXp, answers: 0, correct: 0, sessions: 0 };
-    }
-
-    return {
-      ...defaults,
-      ...parsed,
-      dailyXp,
-      dayStreak,
-      bestDayStreak,
-      masteredRows: parsed.masteredRows ?? {},
-      completedLessons: Array.isArray(parsed.completedLessons)
-        ? parsed.completedLessons
-        : [],
-      masteredVocab: Array.isArray(parsed.masteredVocab)
-        ? parsed.masteredVocab
-        : [],
-      masteredGrammar: Array.isArray(parsed.masteredGrammar)
-        ? parsed.masteredGrammar
-        : [],
-      kanaDeliveryModes:
-        Array.isArray(parsed.kanaDeliveryModes) && parsed.kanaDeliveryModes.length > 0
-          ? parsed.kanaDeliveryModes
-          : defaults.kanaDeliveryModes,
-      vocabDeliveryModes:
-        Array.isArray(parsed.vocabDeliveryModes) && parsed.vocabDeliveryModes.length > 0
-          ? parsed.vocabDeliveryModes
-          : defaults.vocabDeliveryModes,
-      charStats: parsed.charStats ?? {},
-      vocabStats:
-        parsed.vocabStats && typeof parsed.vocabStats === 'object'
-          ? parsed.vocabStats
-          : {},
-      grammarStats:
-        parsed.grammarStats && typeof parsed.grammarStats === 'object'
-          ? parsed.grammarStats
-          : {},
-      dailyHistory,
-      sessionHistory: Array.isArray(parsed.sessionHistory)
-        ? parsed.sessionHistory.slice(0, MAX_SESSION_HISTORY)
-        : [],
-      testRecords:
-        parsed.testRecords && typeof parsed.testRecords === 'object'
-          ? parsed.testRecords
-          : {},
-    };
+    return normalizeProgress(parsed);
   } catch {
     return getDefaultProgress();
   }
+}
+
+export interface BackupEnvelope {
+  app: 'kanakita';
+  version: 1;
+  exportedAt: string;
+  progress: UserProgress;
+}
+
+export function exportProgressJson(progress: UserProgress): string {
+  const payload: BackupEnvelope = {
+    app: 'kanakita',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    progress,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+const PROGRESS_INDICATOR_KEYS = [
+  'xp',
+  'masteredRows',
+  'completedLessons',
+  'charStats',
+  'selectedScript',
+  'activeLessonId',
+  'masteredVocab',
+  'masteredGrammar',
+  'dailyHistory',
+  'sessionHistory',
+  'testRecords',
+] as const;
+
+export function parseImportPayload(
+  rawText: string
+):
+  | { ok: true; progress: UserProgress; format: 'backup' | 'raw' }
+  | { ok: false; error: string } {
+  let trimmed = rawText.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: 'Data masih kosong. Pilih file backup atau tempel kode JSON terlebih dahulu.',
+    };
+  }
+
+  // Handle quoted string output (e.g. if copied directly from console without JSON.parse)
+  if (
+    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+  ) {
+    try {
+      const inner = trimmed.startsWith("'")
+        ? trimmed.slice(1, -1).replace(/\\'/g, "'")
+        : JSON.parse(trimmed);
+      if (typeof inner === 'string') {
+        trimmed = inner.trim();
+      }
+    } catch {
+      // Fall through to regular JSON.parse
+    }
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+    // Double-encoded JSON string safety net
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
+    }
+  } catch {
+    return {
+      ok: false,
+      error:
+        'Format JSON tidak valid. Pastikan seluruh teks backup disalin lengkap tanpa terpotong.',
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: 'Format data tidak dikenali sebagai progres KanaKita.',
+    };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+
+  if (
+    obj.app === 'kanakita' &&
+    obj.progress &&
+    typeof obj.progress === 'object' &&
+    !Array.isArray(obj.progress)
+  ) {
+    return {
+      ok: true,
+      progress: normalizeProgress(obj.progress as Partial<UserProgress>),
+      format: 'backup',
+    };
+  }
+
+  const hasProgressKeys = PROGRESS_INDICATOR_KEYS.some((key) => key in obj);
+  if (hasProgressKeys) {
+    return {
+      ok: true,
+      progress: normalizeProgress(obj as Partial<UserProgress>),
+      format: 'raw',
+    };
+  }
+
+  return {
+    ok: false,
+    error:
+      'File atau teks ini tidak berisi data progres KanaKita (tidak ada XP, huruf, atau riwayat belajar).',
+  };
 }
 
 export function saveProgress(progress: UserProgress): void {

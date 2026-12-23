@@ -12,12 +12,12 @@ import {
   PenTool,
   RotateCcw,
   Target,
-  Trash2,
   Trophy,
   Volume2,
   X,
   Zap,
 } from 'lucide-react';
+import { DataBackupSection } from './DataBackupSection';
 import { ALL_KANA, getKanaByGroup } from '../data/kana';
 import { ALL_VOCAB_N5, VOCAB_CATEGORIES, getVocabByCategory } from '../data/vocabN5';
 import { ALL_GRAMMAR_N5, GRAMMAR_CATEGORIES, getGrammarByCategory } from '../data/grammarN5';
@@ -46,6 +46,8 @@ interface ProgressViewProps {
   onStartSpeedTyping: (config: SpeedTypingConfig) => void;
   onStartWritingTest: (scope: WritingTestScope, hideGuide: boolean) => void;
   onRetryWeakKana: (items: KanaItem[]) => void;
+  onImportProgress: (imported: UserProgress) => void;
+  onApplyKatakanaPreset: (includeDakutenYoon: boolean) => void;
   onResetProgress: () => void;
 }
 
@@ -174,6 +176,8 @@ export function ProgressView({
   onStartSpeedTyping,
   onStartWritingTest,
   onRetryWeakKana,
+  onImportProgress,
+  onApplyKatakanaPreset,
   onResetProgress,
 }: ProgressViewProps) {
   const [recordFilter, setRecordFilter] = useState<RecordFilter>('all');
@@ -1042,23 +1046,13 @@ export function ProgressView({
         )}
       </section>
 
-      {/* Subtle data management footer */}
-      <div className="mt-6 flex flex-col items-start justify-between gap-2 rounded-2xl border border-[#EAE5DA] bg-[#FAF8F3] px-4 py-3 sm:flex-row sm:items-center">
-        <p className="text-[11px] text-[#7A827C]">
-          Semua progres dan rekor disimpan otomatis di browser perangkat ini.
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            playTapSound(progress.soundEnabled);
-            setConfirmResetOpen(true);
-          }}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#C9372C] transition-colors hover:bg-[#FDECE9]"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Reset progres
-        </button>
-      </div>
+      {/* Backup, Export/Import & Migration */}
+      <DataBackupSection
+        progress={progress}
+        onImportProgress={onImportProgress}
+        onApplyKatakanaPreset={onApplyKatakanaPreset}
+        onOpenResetConfirm={() => setConfirmResetOpen(true)}
+      />
 
       {/* In-app reset confirmation modal (no window.confirm) */}
       {confirmResetOpen && (

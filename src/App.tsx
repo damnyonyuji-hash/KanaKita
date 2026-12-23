@@ -673,6 +673,48 @@ export default function App() {
     [activeDrill, progress.soundEnabled]
   );
 
+  const handleImportProgress = useCallback((imported: UserProgress) => {
+    setProgress(imported);
+    saveProgress(imported);
+    setFinishedDrill(null);
+    setActiveDrill(null);
+    setActiveSpeedTyping(null);
+    setActiveVocabQuiz(null);
+    setActiveGrammarQuiz(null);
+  }, []);
+
+  const handleApplyKatakanaPreset = useCallback((includeDakutenYoon: boolean) => {
+    const basicLessons = getLessonsByScriptAndGroup('hiragana', 'basic');
+    const extraLessons = includeDakutenYoon
+      ? [
+          ...getLessonsByScriptAndGroup('hiragana', 'dakuten'),
+          ...getLessonsByScriptAndGroup('hiragana', 'yoon'),
+        ]
+      : [];
+    const targetLessons = [...basicLessons, ...extraLessons];
+    const firstKatakanaLesson = getLessonsByScriptAndGroup('katakana', 'basic')[0];
+
+    setProgress((prev) => {
+      const nextMasteredRows = { ...prev.masteredRows };
+      const nextCompletedLessons = new Set(prev.completedLessons);
+
+      targetLessons.forEach((lesson) => {
+        nextMasteredRows[`hiragana:${lesson.rowId}`] = true;
+        nextCompletedLessons.add(lesson.id);
+      });
+
+      const next: UserProgress = {
+        ...prev,
+        masteredRows: nextMasteredRows,
+        completedLessons: Array.from(nextCompletedLessons),
+        selectedScript: 'katakana',
+        activeLessonId: firstKatakanaLesson?.id || 'katakana:basic:a',
+      };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const handleResetProgress = useCallback(() => {
     const fresh = resetProgressStorage();
     setProgress(fresh);
@@ -920,6 +962,8 @@ export default function App() {
           onStartSpeedTyping={handleStartSpeedTyping}
           onStartWritingTest={handleStartWritingTest}
           onRetryWeakKana={handleRetryMissed}
+          onImportProgress={handleImportProgress}
+          onApplyKatakanaPreset={handleApplyKatakanaPreset}
           onResetProgress={handleResetProgress}
         />
       )}
